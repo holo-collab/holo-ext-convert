@@ -34,6 +34,8 @@ class MemoryCookieJar : CookieJar {
         val now = probe.Host.nowMillis()
         return store.values.filter { it.expiresAt > now && it.matches(url) }
     }
+    fun loadAll(): List<Cookie> = store.values.filter { it.expiresAt > probe.Host.nowMillis() }
+    fun clear() { store.clear() }
 }
 
 class HttpException(val code: Int) : IllegalStateException("HTTP error $code")

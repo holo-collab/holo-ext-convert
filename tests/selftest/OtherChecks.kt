@@ -137,4 +137,26 @@ fun otherChecks(c: Checks) {
         if (!android.text.TextUtils.isDigitsOnly("123") || android.text.TextUtils.isDigitsOnly("12a")) throw AssertionError("isDigitsOnly")
         expect("htmlEncode", "&lt;a&gt; &amp;", android.text.TextUtils.htmlEncode("<a> &"))
     }
+    c.check("CookieManager is backed by the network client's cookie jar") {
+        val cm = android.webkit.CookieManager.getInstance()
+        cm.setCookie("https://www.example.com/", "adult=1; Path=/")
+        cm.setCookie("https://www.example.com/", "lang=en; Domain=example.com; Path=/")
+        expect("cookie header", "adult=1; lang=en", cm.getCookie("https://www.example.com/x") ?: "null")
+        val jar = eu.kanade.tachiyomi.network.NetworkHelper.instance.cookieJar.loadForRequest("https://img.example.com/".toHttpUrl())
+        expect("seen by the client", "[lang=en]", jar.map { it.name + "=" + it.value }.toString())
+        expect("other site", "null", cm.getCookie("https://other.test/") ?: "null")
+        var removed: Boolean? = null
+        cm.removeAllCookies { removed = it }
+        expect("removed", "true", removed.toString())
+        expect("after remove", "null", cm.getCookie("https://www.example.com/") ?: "null")
+    }
+    c.check("URLUtil and InvalidParameterException") {
+        if (!android.webkit.URLUtil.isValidUrl("https://a.b/") || android.webkit.URLUtil.isValidUrl("a.b")) throw AssertionError("isValidUrl")
+        try { throw java.security.InvalidParameterException("x") } catch (e: IllegalArgumentException) { expect("message", "x", e.message ?: "") }
+    }
+    c.check("Injekt hands out ProtoBuf and Json (the service table)") {
+        val pb = uy.kohesive.injekt.Injekt.getInstance<ProtoBuf>(ProtoBuf::class.java)
+        expect("protobuf", "089601", hex(pb.encodeToByteArray(Outer.serializer(), Outer(150, ""))).substring(0, 6))
+        uy.kohesive.injekt.Injekt.getInstance<kotlinx.serialization.json.Json>(kotlinx.serialization.json.Json::class.java)
+    }
 }

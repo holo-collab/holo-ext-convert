@@ -16,6 +16,7 @@ open class InjektScope : InjektFactory {
             "eu.kanade.tachiyomi.network.NetworkHelper" -> eu.kanade.tachiyomi.network.NetworkHelper.instance
             "android.app.Application", "android.content.Context" -> android.app.Application.instance
             "kotlinx.serialization.json.Json" -> appJson
+            "kotlinx.serialization.protobuf.ProtoBuf" -> appProtoBuf
             else -> throw IllegalStateException("Injekt: nothing registered for $name")
         } as R
     }
@@ -36,3 +37,6 @@ private val appJson = kotlinx.serialization.json.Json {
     ignoreUnknownKeys = true
     explicitNulls = false
 }
+
+// ProtoBuf as the app registers it (MANGA Plus asks for it): defaults, unknown fields ignored by the format itself.
+private val appProtoBuf = kotlinx.serialization.protobuf.ProtoBuf
