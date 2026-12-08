@@ -81,6 +81,14 @@ def cmd_verify_index(S, a):
         return 1
 
 
+def cmd_scan(S, a):
+    """Lists classes a jar refers to that the converter's runtime does not have (a quick static estimate)."""
+    from . import scan
+    for c in scan.unresolved(S, a.jar):
+        print(c.replace("/", "."))
+    return 0
+
+
 def cmd_report(S, a):
     """Writes index.json, report.json and report.md again from the state file (no conversion)."""
     out_repo = S.out_dir / a.repo
@@ -206,6 +214,9 @@ def main(argv=None):
     sp.add_argument("--max-minutes", type=float)
     sp.add_argument("--cached-index", action="store_true")
     sp.set_defaults(fn=cmd_convert_all)
+    sp = sub.add_parser("scan", help="static estimate: classes a jar needs that the runtime lacks")
+    sp.add_argument("jar")
+    sp.set_defaults(fn=cmd_scan)
     sp = sub.add_parser("report", help="rewrite index and reports from the state file")
     sp.add_argument("repo", choices=list(REPOS))
     sp.set_defaults(fn=cmd_report)

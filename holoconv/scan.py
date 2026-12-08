@@ -67,6 +67,9 @@ def known_classes(S):
         pk = re.search(r"^package ([\w.]+)", txt, re.M)
         if pk:
             have.add(pk.group(1).replace(".", "/") + "/" + f.stem + "Kt")
+            jn = re.search(r'@file:JvmName\("(\w+)"\)', txt)
+            if jn:
+                have.add(pk.group(1).replace(".", "/") + "/" + jn.group(1))
             for m in re.finditer(r"^(?:\w+ )*(?:class|object|interface) (\w+)", txt, re.M):
                 have.add(pk.group(1).replace(".", "/") + "/" + m.group(1))
     return have

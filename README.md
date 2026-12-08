@@ -76,6 +76,10 @@ Time limits (`t_download`, `t_teavm`, `t_clang`, ...) and `min_free_gb` can be s
 ./holo-convert sample keiyoushi --wellknown sample/keiyoushi-wellknown.txt --even 40
 ```
 
+`./holo-convert scan <extension.jar>` lists the classes a jar refers to that the runtime lacks
+(a quick static estimate that needs no build); `./holo-convert report <repo>` rewrites the
+index and reports from the state file; `./holo-convert verify-index <index.json>` is described below.
+
 Live calls are off unless `--live-popular` is given. `convert-all` never makes a site call.
 
 Heavy runs should be capped by the caller, for example:
