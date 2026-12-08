@@ -1,0 +1,93 @@
+// Compiles one Keiyoushi extension jar + a shim runtime to C with TeaVM,
+// which is then compiled to wasm32-wasi with wasi-sdk (see holoconv/steps.py).
+import org.teavm.gradle.api.OptimizationLevel
+
+plugins {
+    kotlin("jvm") version "2.4.10"
+    kotlin("plugin.serialization") version "2.4.10"
+    id("org.teavm") version "0.17.1"
+}
+
+// Properties (all given by the converter): sharedLibs and extLibs are folders of already patched
+// jars (the libraries are the same for every extension, the extension's own jar is per extension),
+// cOut is where the C sources go.
+val extName = (findProperty("extName") as String?) ?: "ext"
+
+kotlin {
+    jvmToolchain(21)
+}
+
+// Real OkHttp: its data classes (Request, Response, Headers, HttpUrl...) are used as they are;
+// the client and the network layer are replaced by the shim in src/main/kotlin/okhttp3.
+val okhttpReal: Configuration by configurations.creating { isTransitive = false }
+
+dependencies {
+    okhttpReal("com.squareup.okhttp3:okhttp-jvm:5.4.0")
+    okhttpReal("com.squareup.okhttp3:okhttp-brotli:5.4.0")
+}
+
+val okhttpFiltered = tasks.register<Jar>("okhttpFiltered") {
+    archiveFileName.set("okhttp-filtered.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("filtered"))
+    from(okhttpReal.elements.map { files -> files.map { zipTree(it) } }) {
+        exclude("okhttp3/OkHttpClient*.class", "okhttp3/Dispatcher*.class", "META-INF/**")
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+// Two modes: without -PusePatched the Maven jars are used (and `exportLibs` copies them to
+// ../libs-raw); with it, the jars rewritten by scripts/Patcher.java in ../libs-patched are used.
+val usePatched = findProperty("usePatched") != null
+val libs: Configuration by configurations.creating
+if (!usePatched) configurations.implementation.get().extendsFrom(libs)
+dependencies {
+    libs("org.jetbrains.kotlin:kotlin-stdlib:2.4.10")
+    libs("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    libs("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.11.0")
+    libs("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    libs("org.jsoup:jsoup:1.22.2")
+    libs("com.google.re2j:re2j:1.8")
+    libs("com.squareup.okio:okio:3.16.4")
+    libs("org.brotli:dec:0.1.2")
+    libs(files(okhttpFiltered))
+    implementation("org.teavm:teavm-interop:0.17.1")
+    implementation("org.teavm:teavm-extension-spi:0.17.1")
+    if (usePatched) {
+        implementation(fileTree(findProperty("sharedLibs") as String) { include("*.jar") })
+        implementation(fileTree(findProperty("extLibs") as String) { include("*.jar") })
+    } else {
+        // implementation extends libs (see above)
+    }
+}
+
+tasks.register<Sync>("exportLibs") {
+    from(libs)
+    into(findProperty("rawLibs") as String)
+}
+
+sourceSets.main {
+    compileClasspath += okhttpReal
+}
+
+teavm {
+    c {
+        mainClass.set("probe.Main")
+        minHeapSize.set(4)
+        maxHeapSize.set((findProperty("maxHeap") as String?)?.toInt() ?: 96)
+        obfuscated.set(false)
+        optimization.set(OptimizationLevel.BALANCED)
+        outputDir.set(file(findProperty("cOut") as String? ?: "build/c"))
+        // CLDR data compiled in (language display names etc.); TeaVM's default is "en_EN" only.
+        properties.put("java.util.Locale.available", "en,en_US")
+        properties.put("java.util.Locale.default", "en_US")
+    }
+}
+
+// Reference run of the same code on a normal JVM (no TeaVM), for comparing results.
+tasks.register<JavaExec>("jvmRun") {
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("probe.JvmHost")
+    systemProperty("probe.jvm", "1")
+    args = ((findProperty("cmds") as String?) ?: "sources").split("|")
+    (findProperty("replay") as String?)?.let { environment("HOLO_REPLAY", it) }
+}

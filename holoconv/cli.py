@@ -1,0 +1,197 @@
+import argparse
+import json
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+from . import pipeline, report, settings
+from .repos import REPOS, fetch_index
+from .state import State
+from .util import StepFailed, free_gb
+
+
+def load_exts(S, repo_key, refresh=True):
+    repo = REPOS[repo_key]
+    return fetch_index(repo, S.work_dir / "index" / f"{repo_key}.json", refresh=refresh)
+
+
+def find_ext(exts, what):
+    hit = [e for e in exts if e.pkg == what] or [e for e in exts if e.pkg.endswith("." + what)] \
+        or [e for e in exts if e.name.lower() == what.lower()]
+    if len(hit) != 1:
+        raise SystemExit(f"{what!r}: {len(hit)} matches in the index" + (": " + ", ".join(e.pkg for e in hit[:8]) if hit else ""))
+    return hit[0]
+
+
+def cmd_setup(S, a):
+    from .setup import setup
+    setup(S)
+    if S.app_crate:
+        t = (settings.ROOT / "runner" / "Cargo.toml.in").read_text().replace("@APP_CRATE@", str(S.app_crate))
+        (settings.ROOT / "runner" / "Cargo.toml").write_text(t)
+        import subprocess
+        import shutil
+        cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+        r = subprocess.run([cargo, "build", "--release"], cwd=settings.ROOT / "runner")
+        if r.returncode:
+            raise SystemExit("the check runner did not build")
+    else:
+        print("no app_crate setting: the check runner was not built")
+
+
+def cmd_convert_one(S, a):
+    repo_key = a.repo
+    exts = load_exts(S, repo_key, refresh=not a.cached_index)
+    e = find_ext(exts, a.extension)
+    out_repo = S.out_dir / repo_key
+    rec = pipeline.convert_ext(S, e, out_repo, keep_build=a.keep_build)
+    st = State(out_repo)
+    st.put(rec)
+    report.write_index(out_repo, st.records, f"Holo converted extensions ({repo_key})")
+    print(json.dumps({k: rec.get(k) for k in ("pkg", "version", "status", "category", "detail", "module", "module_bytes", "seconds")}, indent=1))
+    if rec["status"] == "ok":
+        print("index entry:", json.dumps(rec["entry"], ensure_ascii=False))
+    return 0 if rec["status"] == "ok" else 1
+
+
+def cmd_check_one(S, a):
+    res = pipeline.check_module(S, Path(a.module), live=a.live_popular, lang=a.lang)
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False))
+    else:
+        print("stage:", res.get("stage"), "| version:", res.get("version"), "| sources:", len(res.get("sources", [])),
+              "| load+version ms:", res.get("ms_since_start"))
+        for s in res.get("sources", [])[:5]:
+            print("  ", s["id"], s["lang"], s["name"])
+        if res.get("error"):
+            print("error:", res["error"])
+        if "live" in res:
+            print("live popular:", res["live"])
+    return 0 if res.get("stage") == "ok" else 1
+
+
+def select(S, exts, a, st):
+    todo = exts
+    if a.pkgs:
+        want = set(Path(a.pkgs).read_text().split()) if Path(a.pkgs).exists() else set(a.pkgs.split(","))
+        todo = [e for e in todo if e.pkg in want]
+    cid = pipeline.converter_id()
+    if a.only_changed:
+        todo = [e for e in todo if st.needs_work(e, cid, a.retry_failed)]
+    if a.limit:
+        todo = todo[:a.limit]
+    return todo
+
+
+def cmd_convert_all(S, a):
+    repo_key = a.repo
+    exts = load_exts(S, repo_key, refresh=not a.cached_index)
+    out_repo = S.out_dir / repo_key
+    out_repo.mkdir(parents=True, exist_ok=True)
+    st = State(out_repo)
+    todo = select(S, exts, a, st)
+    jobs = min(a.jobs or S.jobs, 6)
+    print(f"{len(exts)} listed, {len(todo)} to convert, {jobs} at a time", flush=True)
+    deadline = time.time() + a.max_minutes * 60 if a.max_minutes else None
+    t0 = time.time()
+    done = 0
+    stopped = None
+
+    def work(e):
+        if deadline and time.time() > deadline:
+            return e, None
+        if free_gb(S.work_dir) < S.min_free_gb:
+            return e, "disk"
+        return e, pipeline.convert_ext(S, e, out_repo)
+
+    with ThreadPoolExecutor(jobs) as ex:
+        futs = [ex.submit(work, e) for e in todo]
+        for f in as_completed(futs):
+            e, rec = f.result()
+            if rec is None or rec == "disk":
+                stopped = stopped or ("time limit reached" if rec is None else "free disk below the limit")
+                continue
+            st.put(rec)
+            done += 1
+            print(f"[{done}/{len(todo)}] {e.pkg} {e.version}: {rec['status']}"
+                  + (f" ({rec['category']}: {(rec['detail'] or '')[:90]})" if rec["status"] != "ok" else "")
+                  + f" {rec['seconds'].get('total')} s", flush=True)
+            if done % 10 == 0:
+                report.write_index(out_repo, st.records, f"Holo converted extensions ({repo_key})")
+    # only extensions of the current index count in the index and reports
+    current = {e.pkg: e.version for e in exts}
+    recs = {k: v for k, v in st.records.items() if current.get(k) == v["version"]}
+    report.write_index(out_repo, recs, f"Holo converted extensions ({repo_key})")
+    report.write_reports(out_repo, recs, repo_key, total_listed=len(exts))
+    print(f"done in {int(time.time() - t0)} s; {len(recs)} recorded" + (f"; stopped early: {stopped}" if stopped else ""))
+    return 0
+
+
+def sample_list(exts, wellknown, even_n):
+    """The fixed sample rule: the well-known extensions present in the index, then [even_n] more picked
+    evenly across the rest sorted by name (the middle of each of [even_n] equal slices)."""
+    by_pkg_suffix = {}
+    for e in exts:
+        by_pkg_suffix.setdefault(e.pkg.rsplit(".", 1)[-1], []).append(e)
+    chosen = []
+    for key in wellknown:
+        hit = [e for e in exts if e.pkg == key or e.pkg.endswith("." + key)]
+        if hit:
+            chosen.append(hit[0])
+    rest = sorted((e for e in exts if e not in chosen), key=lambda e: (e.name.lower(), e.pkg))
+    n = len(rest)
+    even = [rest[int((i + 0.5) * n / even_n)] for i in range(even_n)] if even_n else []
+    return chosen, even
+
+
+def cmd_sample(S, a):
+    exts = load_exts(S, a.repo, refresh=not a.cached_index)
+    well = [w.strip() for w in a.wellknown.split(",") if w.strip()] if a.wellknown else []
+    chosen, even = sample_list(exts, well, a.even)
+    print(f"{a.repo}: {len(exts)} listed; well-known {len(chosen)}, even {len(even)}", file=sys.stderr)
+    for e in chosen + even:
+        print(e.pkg)
+    return 0
+
+
+def main(argv=None):
+    S = settings.load()
+    p = argparse.ArgumentParser(prog="holo-convert")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sp = sub.add_parser("setup", help="fetch tools, build the check runner")
+    sp.set_defaults(fn=cmd_setup)
+    sp = sub.add_parser("convert-one")
+    sp.add_argument("extension", help="package name, its last part, or the extension's name")
+    sp.add_argument("--repo", default="keiyoushi", choices=list(REPOS))
+    sp.add_argument("--keep-build", action="store_true")
+    sp.add_argument("--cached-index", action="store_true")
+    sp.set_defaults(fn=cmd_convert_one)
+    sp = sub.add_parser("check-one")
+    sp.add_argument("module")
+    sp.add_argument("--live-popular", action="store_true", help="also ONE live popular call (network)")
+    sp.add_argument("--lang")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_check_one)
+    sp = sub.add_parser("convert-all")
+    sp.add_argument("repo", choices=list(REPOS))
+    sp.add_argument("--only-changed", action="store_true")
+    sp.add_argument("--retry-failed", action="store_true")
+    sp.add_argument("--pkgs", help="file of package names or a comma list: only these")
+    sp.add_argument("--limit", type=int)
+    sp.add_argument("--jobs", type=int)
+    sp.add_argument("--max-minutes", type=float)
+    sp.add_argument("--cached-index", action="store_true")
+    sp.set_defaults(fn=cmd_convert_all)
+    sp = sub.add_parser("sample", help="print the package names of the sample")
+    sp.add_argument("repo", choices=list(REPOS))
+    sp.add_argument("--wellknown", default="", help="comma list of package name endings")
+    sp.add_argument("--even", type=int, default=40)
+    sp.add_argument("--cached-index", action="store_true")
+    sp.set_defaults(fn=cmd_sample)
+    a = p.parse_args(argv)
+    try:
+        return a.fn(S, a)
+    except StepFailed as e:
+        print(f"{e.category}: {e.detail}", file=sys.stderr)
+        return 2

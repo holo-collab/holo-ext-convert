@@ -1,0 +1,109 @@
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Mechanical step of the probe converter: rewrites call sites of JDK methods that TeaVM's class
+ * library does not have into static calls on probe/Compat. Same table for every jar (libraries
+ * and extensions alike).
+ *
+ * Usage: java Patcher <in-dir-of-jars> <out-dir>
+ */
+public class Patcher {
+    /** owner.name+desc -> static replacement (owner, name, desc). Instance calls take the receiver first. */
+    static final Map<String, String[]> REDIRECT = new HashMap<>();
+    static {
+        r("java/util/Locale", "forLanguageTag", "(Ljava/lang/String;)Ljava/util/Locale;", "forLanguageTag", "(Ljava/lang/String;)Ljava/util/Locale;");
+        r("java/util/Locale", "toLanguageTag", "()Ljava/lang/String;", "toLanguageTag", "(Ljava/util/Locale;)Ljava/lang/String;");
+        r("java/lang/Thread", "setContextClassLoader", "(Ljava/lang/ClassLoader;)V", "setContextClassLoader", "(Ljava/lang/Thread;Ljava/lang/ClassLoader;)V");
+        r("java/lang/Thread", "getContextClassLoader", "()Ljava/lang/ClassLoader;", "getContextClassLoader", "(Ljava/lang/Thread;)Ljava/lang/ClassLoader;");
+        r("java/lang/ClassLoader", "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", "loadClass", "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/Class;");
+        r("java/lang/Runtime", "availableProcessors", "()I", "availableProcessors", "(Ljava/lang/Runtime;)I");
+        r("java/lang/Thread", "yield", "()V", "yieldThread", "()V");
+        r("java/lang/ClassLoader", "getResources", "(Ljava/lang/String;)Ljava/util/Enumeration;", "getResources", "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/util/Enumeration;");
+        r("java/lang/ClassLoader", "getResource", "(Ljava/lang/String;)Ljava/net/URL;", "getResource", "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/net/URL;");
+        r("java/nio/charset/Charset", "isSupported", "(Ljava/lang/String;)Z", "charsetIsSupported", "(Ljava/lang/String;)Z");
+        r("java/net/URL", "openConnection", "()Ljava/net/URLConnection;", "openConnection", "(Ljava/net/URL;)Ljava/net/URLConnection;");
+        r("java/lang/Class", "getGenericSuperclass", "()Ljava/lang/reflect/Type;", "getGenericSuperclass", "(Ljava/lang/Class;)Ljava/lang/reflect/Type;");
+    }
+
+    static int rewritten;
+
+    static void r(String owner, String name, String desc, String newName, String newDesc) {
+        REDIRECT.put(owner + "." + name + desc, new String[] {"probe/Compat", newName, newDesc});
+    }
+
+    public static void main(String[] args) throws Exception {
+        File in = new File(args[0]), out = new File(args[1]);
+        out.mkdirs();
+        for (File f : in.listFiles()) {
+            if (!f.getName().endsWith(".jar")) continue;
+            int before = rewritten;
+            patch(f, new File(out, f.getName()));
+            System.err.println(f.getName() + ": " + (rewritten - before) + " call sites redirected");
+        }
+    }
+
+    static void patch(File src, File dst) throws Exception {
+        try (ZipFile zin = new ZipFile(src); ZipOutputStream zout = new ZipOutputStream(new FileOutputStream(dst))) {
+            Enumeration<? extends ZipEntry> en = zin.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                if (e.isDirectory()) continue;
+                String n = e.getName();
+                // Signatures no longer match rewritten classes.
+                if (n.startsWith("META-INF/") && (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC") || n.equals("META-INF/MANIFEST.MF"))) continue;
+                byte[] bytes;
+                try (InputStream is = zin.getInputStream(e)) { bytes = is.readAllBytes(); }
+                if (e.getName().endsWith(".class") && !e.getName().startsWith("META-INF/")) bytes = patchClass(bytes);
+                zout.putNextEntry(new ZipEntry(e.getName()));
+                zout.write(bytes);
+                zout.closeEntry();
+            }
+        }
+    }
+
+    static byte[] patchClass(byte[] bytes) {
+        ClassReader reader = new ClassReader(bytes);
+        ClassWriter writer = new ClassWriter(0);
+        boolean[] changed = {false};
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exc) {
+                return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, desc, sig, exc)) {
+                    @Override
+                    public void visitMethodInsn(int op, String owner, String mname, String mdesc, boolean itf) {
+                        String[] to = REDIRECT.get(owner + "." + mname + mdesc);
+                        if (to == null && op == Opcodes.INVOKEVIRTUAL && mname.equals("setContextClassLoader")) {
+                            // Thread subclasses (kotlinx's scheduler Worker) call it on themselves.
+                            to = REDIRECT.get("java/lang/Thread." + mname + mdesc);
+                            if (to != null) {
+                                // receiver is a Thread subclass: the static takes Thread, which is fine.
+                            }
+                        }
+                        if (to != null) {
+                            rewritten++;
+                            changed[0] = true;
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, to[0], to[1], to[2], false);
+                        } else {
+                            super.visitMethodInsn(op, owner, mname, mdesc, itf);
+                        }
+                    }
+                };
+            }
+        }, 0);
+        return changed[0] ? writer.toByteArray() : bytes;
+    }
+}

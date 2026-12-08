@@ -1,0 +1,33 @@
+package probe;
+
+/** Module entry: serve host commands until the host says stop. */
+public final class Main {
+    public static void main(String[] args) {
+        while (true) {
+            String cmd = Host.nextCommand();
+            if (cmd == null) {
+                break;
+            }
+            long t0 = Host.nowMillis();
+            Host.setHttpMillis(0);
+            Host.setHttpCalls(0);
+            String out;
+            try {
+                out = "OK\n" + Runner.INSTANCE.run(cmd);
+            } catch (Throwable t) {
+                StringBuilder sb = new StringBuilder("ERROR ").append(t).append('\n');
+                StackTraceElement[] st = t.getStackTrace();
+                if (st != null) for (int i = 0; i < Math.min(st.length, 40); i++) sb.append("    at ").append(st[i]).append('\n');
+                Throwable c = t.getCause();
+                while (c != null) {
+                    sb.append("caused by ").append(c).append('\n');
+                    c = c.getCause();
+                }
+                out = sb.toString();
+            }
+            long total = Host.nowMillis() - t0;
+            Host.result("time_total_ms\t" + total + "\ntime_http_ms\t" + Host.getHttpMillis()
+                    + "\nhttp_calls\t" + Host.getHttpCalls() + "\n" + out);
+        }
+    }
+}

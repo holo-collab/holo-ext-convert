@@ -1,0 +1,125 @@
+//! holo-check <module.wasm> [--live-popular] [--lang L] [--cmd "word args"]...
+//!
+//! Loads a converted extension module the way the app does (same crate, same limits), asks it
+//! `version` and `sources` without any network, and prints one JSON object. With --live-popular
+//! it also sends ONE `popular <lang> 1` over the real network (off by default). With --cmd it
+//! sends the given command lines too (network refused unless --live-popular is given).
+
+use holo_ext_wasm::engine::{parse_feed, parse_sources};
+use holo_ext_wasm::instance::{Code, Instance, Prefs, Setup};
+use holo_ext_wasm::net::{Net, Request, Response, Web};
+use holo_ext_wasm::vm::Limits;
+use serde_json::json;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+struct Offline;
+
+impl Net for Offline {
+    fn send(&self, req: &Request) -> Result<Response, String> {
+        Err(format!("offline check: refused {} {}", req.method, req.url))
+    }
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let Some(module) = args.next() else {
+        eprintln!("usage: holo-check <module.wasm> [--live-popular] [--lang L] [--cmd \"line\"]...");
+        std::process::exit(2);
+    };
+    let mut live = false;
+    let mut lang: Option<String> = None;
+    let mut cmds: Vec<String> = Vec::new();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--live-popular" => live = true,
+            "--lang" => lang = args.next(),
+            "--cmd" => cmds.extend(args.next()),
+            other => {
+                eprintln!("unknown argument {other}");
+                std::process::exit(2);
+            }
+        }
+    }
+    let path = PathBuf::from(&module);
+    let code = match Code::map(&path) {
+        Ok(c) => c,
+        Err(e) => return print(json!({"stage": "load", "error": e})),
+    };
+    let net: Arc<dyn Net> = if live { Arc::new(Web::new(Duration::from_secs(30))) } else { Arc::new(Offline) };
+    let prefs_file = std::env::temp_dir().join(format!("holo-check-{}.prefs", std::process::id()));
+    let setup = Setup {
+        name: "check".into(),
+        code: Arc::new(code),
+        limits: Limits::default(),
+        net,
+        prefs: Prefs::load(prefs_file.clone()),
+        thread_stack: 16 << 20,
+        max_sleep: Duration::from_secs(10),
+    };
+    let t0 = Instant::now();
+    let inst = match Instance::start(setup) {
+        Ok(i) => i,
+        Err(e) => return print(json!({"stage": "load", "error": e})),
+    };
+    let limit = Duration::from_secs(60);
+    let mut out = json!({});
+    let t = Instant::now();
+    let version = inst.ask("version", limit);
+    out["ms_version"] = json!(t.elapsed().as_millis() as u64);
+    out["ms_since_start"] = json!(t0.elapsed().as_millis() as u64);
+    let version = match version {
+        Ok(v) => v,
+        Err(e) => {
+            // A module that cannot be loaded fails its first command with "couldn't start".
+            out["stage"] = json!(if e.contains("couldn't start") { "load" } else { "version" });
+            out["error"] = json!(e);
+            return print(out);
+        }
+    };
+    out["version"] = json!(version.trim().parse::<u32>().ok());
+    let t = Instant::now();
+    let sources = inst.ask("sources", limit);
+    out["ms_sources"] = json!(t.elapsed().as_millis() as u64);
+    let sources = match sources {
+        Ok(s) => s,
+        Err(e) => {
+            out["stage"] = json!("sources");
+            out["error"] = json!(e);
+            return print(out);
+        }
+    };
+    let list = parse_sources(&sources);
+    out["sources"] = json!(list.iter().map(|s| json!({"id": s.id.to_string(), "name": s.name, "lang": s.lang, "latest": s.latest, "site": s.site})).collect::<Vec<_>>());
+    out["stage"] = json!("ok");
+    if live {
+        let l = lang.or_else(|| list.first().map(|s| s.lang.clone())).unwrap_or_else(|| "all".into());
+        let t = Instant::now();
+        let r = inst.ask(&format!("popular {l} 1"), Duration::from_secs(60));
+        let ms = t.elapsed().as_millis() as u64;
+        out["live"] = match r {
+            Ok(text) => {
+                let (titles, more) = parse_feed(&text);
+                json!({"lang": l, "ms": ms, "titles": titles.len(), "has_next": more,
+                       "first": titles.first().map(|t| t.title.clone()), "ok": !titles.is_empty()})
+            }
+            Err(e) => json!({"lang": l, "ms": ms, "ok": false, "error": e}),
+        };
+    }
+    let mut extra = Vec::new();
+    for c in cmds {
+        let t = Instant::now();
+        let r = inst.ask(&c, Duration::from_secs(60));
+        extra.push(json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok().map(|s| s.chars().take(2000).collect::<String>()), "error": r.err()}));
+    }
+    if !extra.is_empty() {
+        out["commands"] = json!(extra);
+    }
+    let _ = std::fs::remove_file(prefs_file);
+    print(out)
+}
+
+fn print(v: serde_json::Value) {
+    println!("{v}");
+}

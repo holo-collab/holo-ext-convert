@@ -1,0 +1,130 @@
+"""The conversion steps. Each raises StepFailed(category, detail) with one of the categories:
+download, dex2jar, prepare, missing_stand_in, teavm_error, clang_error, module_load, module_trap, timeout."""
+import re
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
+
+from . import axml
+from .settings import ROOT
+from .util import StepFailed, run, tail
+
+CATEGORIES = ["download", "dex2jar", "prepare", "missing_stand_in", "teavm_error", "clang_error",
+              "module_load", "module_trap", "timeout"]
+
+
+def dex_to_jar(S, apk, jar, log):
+    """Android package -> Java classes with dex2jar. The jar also gets the manifest."""
+    d2j = S.tools / "dex2jar"
+    cp = ":".join(str(p) for p in sorted(d2j.glob("*.jar")))
+    rc, out = run(["java", "-cp", cp, "com.googlecode.dex2jar.tools.Dex2jarCmd", "-f", "-o", jar, apk],
+                  S.t_dex2jar, log=log, nice=S.nice)
+    if rc is None:
+        raise StepFailed("timeout", f"dex2jar took more than {S.t_dex2jar} s")
+    if rc != 0 or not Path(jar).exists():
+        raise StepFailed("dex2jar", tail(out, 6))
+    # dex2jar does not copy the manifest; keep it next to the classes for the entry class lookup.
+    with zipfile.ZipFile(apk) as za, zipfile.ZipFile(jar, "a") as zj:
+        if "AndroidManifest.xml" not in zj.namelist():
+            zj.writestr("AndroidManifest.xml", za.read("AndroidManifest.xml"))
+
+
+def prepare(S, jar, bdir, log):
+    """Rewrites unsupported JDK calls in the extension jar and writes the per-extension source files."""
+    t = S.tools
+    inn = bdir / "jar-in"
+    outp = bdir / "jar-patched"
+    for d in (inn, outp):
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
+    shutil.copy(jar, inn / "extension.jar")
+    rc, out = run(["java", "-cp", f"{t / 'asm.jar'}:{t / 'patcher'}", "Patcher", inn, outp], S.t_prepare, log=log, nice=S.nice)
+    if rc is None:
+        raise StepFailed("timeout", f"prepare (call rewriter) took more than {S.t_prepare} s")
+    if rc != 0:
+        raise StepFailed("prepare", "call rewriter failed: " + tail(out, 5))
+    conv = bdir / "conv"
+    shutil.rmtree(conv, ignore_errors=True)
+    shutil.copytree(ROOT / "shim" / "conv", conv, ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin"))
+    # entry class from the manifest
+    with zipfile.ZipFile(jar) as z:
+        names = z.namelist()
+        if "AndroidManifest.xml" not in names:
+            raise StepFailed("prepare", "the extension has no manifest")
+        pkg, classes = axml.package_and_entry(z.read("AndroidManifest.xml"))
+    if not classes:
+        raise StepFailed("prepare", "the manifest names no extension class")
+    if len(classes) > 1:
+        raise StepFailed("prepare", f"the manifest names several extension classes: {classes}")
+    (conv / "src/main/java/probe/EntryClass.java").write_text(
+        "package probe;\n\n/** Written by the converter. */\npublic final class EntryClass {\n"
+        f"    public static Object create() {{ return new {classes[0]}(); }}\n}}\n")
+    # Injekt type table (generic superclass arguments by javap) and resources the extension reads
+    cls = [n[:-6].replace("/", ".") for n in names if n.endswith(".class")]
+    rows = []
+    for i in range(0, len(cls), 200):
+        p = subprocess.run(["nice", "-n", str(S.nice), "javap", "-cp", str(jar)] + cls[i:i + 200],
+                           capture_output=True, text=True, timeout=S.t_prepare)
+        for m in re.finditer(r"class (\S+) extends uy\.kohesive\.injekt\.api\.FullTypeReference<([\w.$]+)>", p.stdout):
+            rows.append((m.group(1), m.group(2)))
+    lines = ["package probe\n", "// Written by the converter from the extension jar.", "object TypeTable {",
+             "    @JvmStatic fun superTypeArgument(c: Class<*>): java.lang.reflect.Type? = when (c.name) {"]
+    for c, a in rows:
+        lines.append(f'        "{c}" -> {a.replace("$", ".")}::class.java')
+    lines += ["        else -> null", "    }", "}", ""]
+    (conv / "src/main/kotlin/probe/TypeTable.kt").write_text("\n".join(lines))
+    res = [n for n in names if n.startswith("assets/") and not n.endswith("/")]
+    (conv / "src/main/resources/probe-resources.txt").write_text("\n".join(res) + "\n")
+    return {"entry_class": classes[0], "classes": len(cls)}
+
+
+# TeaVM reports what it cannot find as lines like these (see parse_missing).
+_RE_CLASS = re.compile(r"(?:Error|error)?:?\s*Class ['`]?([\w.$/<>-]+)['`]? was not found")
+_RE_METHOD = re.compile(r"Method ['`]?([\w.$/<>-]+)['`]? was not found")
+_RE_FIELD = re.compile(r"Field ['`]?([\w.$/<>-]+)['`]? was not found")
+
+
+def parse_missing(text):
+    """Classes, methods and fields TeaVM says are missing: {'classes': set, 'methods': set, 'fields': set}."""
+    return {
+        "classes": {m.group(1).replace("/", ".") for m in _RE_CLASS.finditer(text)},
+        "methods": {m.group(1).replace("/", ".") for m in _RE_METHOD.finditer(text)},
+        "fields": {m.group(1).replace("/", ".") for m in _RE_FIELD.finditer(text)},
+    }
+
+
+def teavm(S, bdir, name, log):
+    """TeaVM: extension + shims -> C sources. Returns the C folder."""
+    from .setup import gradle
+    cdir = bdir / "c"
+    shutil.rmtree(cdir, ignore_errors=True)
+    rc, out = gradle([
+        "-PusePatched", f"-PextName={name}", "-PmaxHeap=32",
+        f"-PsharedLibs={S.tools / 'libs-patched'}", f"-PextLibs={bdir / 'jar-patched'}", f"-PcOut={cdir}",
+        "generateC"], bdir / "conv", S.t_teavm, log, S)
+    if rc is None:
+        raise StepFailed("timeout", f"TeaVM took more than {S.t_teavm} s")
+    if rc != 0 or not (cdir / "c" / "all.c").exists():
+        miss = parse_missing(out)
+        if miss["classes"] or miss["methods"] or miss["fields"]:
+            raise_missing(miss)
+        raise StepFailed("teavm_error", tail(out, 12), out)
+    return cdir / "c"
+
+
+def raise_missing(miss):
+    items = sorted(miss["classes"]) + sorted(miss["methods"]) + sorted(miss["fields"])
+    e = StepFailed("missing_stand_in", "; ".join(items[:12]) + (f" (+{len(items) - 12} more)" if len(items) > 12 else ""))
+    e.missing = {k: sorted(v) for k, v in miss.items()}
+    raise e
+
+
+def wasm(S, csrc, out_wasm, log):
+    sdk = S.wasi_sdk_dir()
+    rc, out = run(["sh", ROOT / "shim" / "build-wasm.sh", sdk, ROOT / "shim" / "glue", csrc, out_wasm],
+                  S.t_clang, log=log, nice=S.nice)
+    if rc is None:
+        raise StepFailed("timeout", f"clang took more than {S.t_clang} s")
+    if rc != 0 or not Path(out_wasm).exists():
+        raise StepFailed("clang_error", tail(out, 12), out)

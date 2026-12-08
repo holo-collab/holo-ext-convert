@@ -1,0 +1,3 @@
+#!/bin/sh
+# Entry point: holo-convert <setup|convert-one|check-one|convert-all|sample> ...
+cd "$(dirname "$0")" && exec python3 -I -c 'import sys; sys.path.insert(0, "."); from holoconv.cli import main; sys.exit(main())' "$@"

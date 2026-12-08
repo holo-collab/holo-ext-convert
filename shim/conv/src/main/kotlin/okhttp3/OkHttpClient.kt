@@ -1,0 +1,217 @@
+@file:Suppress("unused", "FunctionName")
+
+package okhttp3
+
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Timeout
+import probe.Host
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.reflect.KClass
+
+/**
+ * Probe shim: same binary surface as OkHttp 5's client for what extensions call, but the
+ * network step is one call to the host (Host.http). Everything else of OkHttp is real.
+ */
+open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
+    private val interceptors: List<Interceptor> = builder.interceptors.toList()
+    private val networkInterceptors: List<Interceptor> = builder.networkInterceptors.toList()
+    private val followRedirects = builder.followRedirects
+    private val cookieJar: CookieJar = builder.cookieJar
+    private val dispatcher: Dispatcher = builder.dispatcher
+
+    constructor() : this(Builder())
+
+    fun interceptors(): List<Interceptor> = interceptors
+    fun networkInterceptors(): List<Interceptor> = networkInterceptors
+    fun followRedirects(): Boolean = followRedirects
+    fun cookieJar(): CookieJar = cookieJar
+    fun dispatcher(): Dispatcher = dispatcher
+    fun connectTimeoutMillis(): Int = 10_000
+    fun readTimeoutMillis(): Int = 10_000
+    fun writeTimeoutMillis(): Int = 10_000
+    fun callTimeoutMillis(): Int = 0
+
+    override fun newCall(request: Request): Call = ProbeCall(this, request)
+
+    open fun newBuilder(): Builder = Builder(this)
+
+    class Builder() {
+        internal val interceptors: MutableList<Interceptor> = mutableListOf()
+        internal val networkInterceptors: MutableList<Interceptor> = mutableListOf()
+        internal var followRedirects = true
+        internal var cookieJar: CookieJar = CookieJar.NO_COOKIES
+        internal var dispatcher: Dispatcher = Dispatcher()
+
+        constructor(client: OkHttpClient) : this() {
+            interceptors += client.interceptors()
+            networkInterceptors += client.networkInterceptors()
+            followRedirects = client.followRedirects()
+            cookieJar = client.cookieJar()
+            dispatcher = client.dispatcher()
+        }
+
+        fun interceptors(): MutableList<Interceptor> = interceptors
+        fun networkInterceptors(): MutableList<Interceptor> = networkInterceptors
+        fun addInterceptor(interceptor: Interceptor) = apply { interceptors += interceptor }
+        fun addNetworkInterceptor(interceptor: Interceptor) = apply { networkInterceptors += interceptor }
+        fun dispatcher(d: Dispatcher) = apply { dispatcher = d }
+        fun followRedirects(f: Boolean) = apply { followRedirects = f }
+        fun followSslRedirects(f: Boolean) = apply { }
+        fun cookieJar(j: CookieJar) = apply { cookieJar = j }
+        fun cache(c: Cache?) = apply { }
+        fun callTimeout(t: Long, u: TimeUnit) = apply { }
+        fun connectTimeout(t: Long, u: TimeUnit) = apply { }
+        fun readTimeout(t: Long, u: TimeUnit) = apply { }
+        fun writeTimeout(t: Long, u: TimeUnit) = apply { }
+        fun retryOnConnectionFailure(b: Boolean) = apply { }
+        fun build(): OkHttpClient = OkHttpClient(this)
+    }
+
+    companion object
+}
+
+class Dispatcher() {
+    var maxRequests: Int = 64
+    var maxRequestsPerHost: Int = 5
+    fun cancelAll() {}
+}
+
+/** One request through the app interceptors, then the host. Runs on the caller's thread. */
+internal class ProbeCall(private val client: OkHttpClient, private val originalRequest: Request) : Call {
+    private var executed = false
+    private var canceled = false
+
+    override fun request(): Request = originalRequest
+
+    override fun execute(): Response {
+        executed = true
+        val chain = ProbeChain(this, client, client.interceptors() + client.networkInterceptors() + HostInterceptor(client), 0, originalRequest)
+        return chain.proceed(originalRequest)
+    }
+
+    override fun enqueue(responseCallback: Callback) {
+        // Synchronous: the host call blocks, so the callback runs before enqueue returns.
+        val response = try {
+            execute()
+        } catch (e: IOException) {
+            responseCallback.onFailure(this, e)
+            return
+        }
+        responseCallback.onResponse(this, response)
+    }
+
+    override fun cancel() { canceled = true }
+    override fun isExecuted() = executed
+    override fun isCanceled() = canceled
+    override fun timeout(): Timeout = Timeout.NONE
+    override fun addEventListener(eventListener: EventListener) {}
+    override fun <T : Any> tag(type: KClass<T>): T? = null
+    override fun <T> tag(type: Class<out T>): T? = null
+    override fun <T : Any> tag(type: KClass<T>, computeIfAbsent: () -> T): T = computeIfAbsent()
+    override fun <T : Any> tag(type: Class<T>, computeIfAbsent: () -> T): T = computeIfAbsent()
+    override fun clone(): Call = ProbeCall(client, originalRequest)
+}
+
+/** The last step: hand the request to the host, follow redirects, build an OkHttp Response. */
+internal class HostInterceptor(private val client: OkHttpClient) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        var request = chain.request()
+        var redirects = 0
+        while (true) {
+            val cookies = client.cookieJar().loadForRequest(request.url)
+            if (cookies.isNotEmpty() && request.header("Cookie") == null) {
+                request = request.newBuilder().header("Cookie", cookies.joinToString("; ") { "${it.name}=${it.value}" }).build()
+            }
+            val bodyBytes = request.body?.let { b -> okio.Buffer().also { b.writeTo(it) }.readByteArray() }
+            val contentType = request.body?.contentType()?.toString()
+            val raw = Host.http(request.method, request.url.toString(), request.headers.toMultimapFlat(contentType), bodyBytes)
+                ?: throw IOException("host: network error for ${request.url}")
+            val headers = Headers.Builder().apply { for ((k, v) in raw.headers) addUnsafeNonAscii(k, v) }.build()
+            val cookiesSet = Cookie.parseAll(request.url, headers)
+            if (cookiesSet.isNotEmpty()) client.cookieJar().saveFromResponse(request.url, cookiesSet)
+            val location = headers["Location"]
+            if (client.followRedirects() && raw.status in setOf(301, 302, 303, 307, 308) && location != null && redirects < 10) {
+                val next = request.url.resolve(location) ?: throw IOException("bad redirect")
+                val b = request.newBuilder().url(next)
+                if (raw.status == 303 || ((raw.status == 301 || raw.status == 302) && request.method == "POST")) b.method("GET", null)
+                request = b.build()
+                redirects++
+                continue
+            }
+            val mediaType = headers["Content-Type"]?.toMediaTypeOrNull()
+            return Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(raw.status)
+                .message(raw.reason)
+                .headers(headers)
+                .body(raw.body.toResponseBody(mediaType))
+                .sentRequestAtMillis(raw.sentAt)
+                .receivedResponseAtMillis(raw.receivedAt)
+                .build()
+        }
+    }
+
+    private fun Headers.toMultimapFlat(contentType: String?): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        for (i in 0 until size) out += name(i) to value(i)
+        if (contentType != null && this["Content-Type"] == null) out += "Content-Type" to contentType
+        return out
+    }
+}
+
+
+internal class ProbeChain(
+    private val call: Call,
+    private val client: OkHttpClient,
+    private val interceptors: List<Interceptor>,
+    private val index: Int,
+    private val request: Request,
+) : Interceptor.Chain {
+    override fun request() = request
+    override fun proceed(request: Request): Response {
+        check(index < interceptors.size)
+        val next = ProbeChain(call, client, interceptors, index + 1, request)
+        return interceptors[index].intercept(next)
+    }
+    override fun connection(): Connection? = null
+    override fun call(): Call = call
+    override fun connectTimeoutMillis() = 10_000
+    override fun withConnectTimeout(timeout: Int, unit: TimeUnit) = this
+    override fun readTimeoutMillis() = 10_000
+    override fun withReadTimeout(timeout: Int, unit: TimeUnit) = this
+    override fun writeTimeoutMillis() = 10_000
+    override fun withWriteTimeout(timeout: Int, unit: TimeUnit) = this
+    override val followSslRedirects get() = true
+    override val followRedirects get() = client.followRedirects()
+    override val dns: Dns get() = throw UnsupportedOperationException()
+    override fun withDns(dns: Dns) = this
+    override val socketFactory: javax.net.SocketFactory get() = throw UnsupportedOperationException()
+    override fun withSocketFactory(socketFactory: javax.net.SocketFactory) = this
+    override val retryOnConnectionFailure get() = false
+    override fun withRetryOnConnectionFailure(retryOnConnectionFailure: Boolean) = this
+    override val authenticator: Authenticator get() = Authenticator.NONE
+    override fun withAuthenticator(authenticator: Authenticator) = this
+    override val cookieJar: CookieJar get() = client.cookieJar()
+    override fun withCookieJar(cookieJar: CookieJar) = this
+    override val cache: Cache? get() = null
+    override fun withCache(cache: Cache?) = this
+    override val proxy: java.net.Proxy? get() = null
+    override fun withProxy(proxy: java.net.Proxy?) = this
+    override val proxySelector: java.net.ProxySelector get() = throw UnsupportedOperationException()
+    override fun withProxySelector(proxySelector: java.net.ProxySelector) = this
+    override val proxyAuthenticator: Authenticator get() = Authenticator.NONE
+    override fun withProxyAuthenticator(proxyAuthenticator: Authenticator) = this
+    override val sslSocketFactoryOrNull: javax.net.ssl.SSLSocketFactory? get() = null
+    override fun withSslSocketFactory(sslSocketFactory: javax.net.ssl.SSLSocketFactory?, x509TrustManager: javax.net.ssl.X509TrustManager?) = this
+    override val x509TrustManagerOrNull: javax.net.ssl.X509TrustManager? get() = null
+    override val hostnameVerifier: javax.net.ssl.HostnameVerifier get() = throw UnsupportedOperationException()
+    override fun withHostnameVerifier(hostnameVerifier: javax.net.ssl.HostnameVerifier) = this
+    override val certificatePinner: CertificatePinner get() = CertificatePinner.DEFAULT
+    override fun withCertificatePinner(certificatePinner: CertificatePinner) = this
+    override val connectionPool: ConnectionPool get() = throw UnsupportedOperationException()
+    override fun withConnectionPool(connectionPool: ConnectionPool) = this
+    override val eventListener: EventListener get() = EventListener.NONE
+}
