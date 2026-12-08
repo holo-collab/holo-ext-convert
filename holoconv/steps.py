@@ -71,7 +71,7 @@ def prepare(S, jar, bdir, log):
     lines = ["package probe\n", "// Written by the converter from the extension jar.", "object TypeTable {",
              "    @JvmStatic fun superTypeArgument(c: Class<*>): java.lang.reflect.Type? = when (c.name) {"]
     for c, a in rows:
-        lines.append(f'        "{c}" -> {a.replace("$", ".")}::class.java')
+        lines.append(f'        "{c.replace("$", chr(92) + "$")}" -> {a.replace("$", ".")}::class.java')
     lines += ["        else -> null", "    }", "}", ""]
     (conv / "src/main/kotlin/probe/TypeTable.kt").write_text("\n".join(lines))
     res = [n for n in names if n.startswith("assets/") and not n.endswith("/")]
@@ -81,7 +81,7 @@ def prepare(S, jar, bdir, log):
 
 # TeaVM reports what it cannot find as lines like these (see parse_missing).
 _RE_CLASS = re.compile(r"(?:Error|error)?:?\s*Class ['`]?([\w.$/<>-]+)['`]? was not found")
-_RE_METHOD = re.compile(r"Method ['`]?([\w.$/<>-]+)['`]? was not found")
+_RE_METHOD = re.compile(r"Method ['`]?([\w.$/<>-]+)\(\S* was not found")
 _RE_FIELD = re.compile(r"Field ['`]?([\w.$/<>-]+)['`]? was not found")
 
 

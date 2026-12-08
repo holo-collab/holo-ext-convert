@@ -147,7 +147,7 @@ def sample_list(exts, wellknown, even_n):
 
 def cmd_sample(S, a):
     exts = load_exts(S, a.repo, refresh=not a.cached_index)
-    well = [w.strip() for w in a.wellknown.split(",") if w.strip()] if a.wellknown else []
+    well = [w.strip() for w in (Path(a.wellknown).read_text().split() if Path(a.wellknown).exists() else a.wellknown.split(",")) if w.strip()] if a.wellknown else []
     chosen, even = sample_list(exts, well, a.even)
     print(f"{a.repo}: {len(exts)} listed; well-known {len(chosen)}, even {len(even)}", file=sys.stderr)
     for e in chosen + even:
