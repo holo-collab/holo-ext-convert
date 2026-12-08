@@ -124,13 +124,22 @@ marks the extension as adult (`CONTENT_WARNING_NSFW`). `sources` is what the mod
 reports. `./holo-convert verify-index out/<repo>/index.json` runs the app's own reader over the
 list and checks every module's size and checksum.
 
-## Where output is not the same twice
+## Same input, same output?
 
-See `REPORT.md` of the measuring run, if present. In general: the C that TeaVM writes and
-the wasm that clang writes depend only on the inputs and the tool versions, but build
-folder paths can leak into the output (the clang step maps the build path to a fixed
-name), and a new Maven or repository state changes the inputs. Run `convert-one` twice and
-compare `sha256` in the index entry to check a given extension.
+For the same package files and the same tool versions the module is meant to come out byte for
+byte the same: TeaVM and clang are deterministic, the build path is mapped to a fixed name
+(`-ffile-prefix-map`), and nothing in the converter writes a time stamp into a module. This was
+checked by converting one extension three times, twice in the same folder and once in a different
+work folder; the checksums were equal. Where it is not guaranteed:
+
+- When the repository publishes a new package for the same version name, the input differs.
+- Gradle fetches libraries pinned by version (see `shim/conv/build.gradle.kts`), but a different
+  Gradle, JDK or WASI SDK version can change the output. Their versions are in the table above.
+- Changing anything under `shim/` or `tools/` changes modules; `convert-all --only-changed` notices
+  this (it compares a hash of those folders) and converts everything again.
+- The `.jar` made by dex2jar (anime packages) was not checked for repeatability.
+- `report.json` and `state.json` contain run times, so they differ from run to run. The list
+  (`index.json`) does not contain times, but it lists only what converted in that run.
 
 ## How a hosted job would call it
 
