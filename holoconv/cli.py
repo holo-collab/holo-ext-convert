@@ -138,7 +138,10 @@ def select(S, exts, a, st):
     todo = exts
     if a.pkgs:
         want = set(Path(a.pkgs).read_text().split()) if Path(a.pkgs).exists() else set(a.pkgs.split(","))
+        order = {k: i for i, k in enumerate(Path(a.pkgs).read_text().split())} if Path(a.pkgs).exists() else {}
         todo = [e for e in todo if e.pkg in want]
+        if order:
+            todo.sort(key=lambda e: order.get(e.pkg, 0))      # a package file also sets the order of work
     cid = pipeline.converter_id()
     if a.only_changed:
         todo = [e for e in todo if st.needs_work(e, cid, a.retry_failed)]
