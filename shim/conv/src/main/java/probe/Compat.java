@@ -62,4 +62,7 @@ public final class Compat {
     public static int availableProcessors(Runtime r) { return 1; }
 
     public static java.lang.reflect.Type getGenericSuperclass(Class<?> c) { return null; }
+
+    /** Method.isDefault: TeaVM's Method does not have it. Answers false (an ordinary method, not an interface default). */
+    public static boolean methodIsDefault(java.lang.reflect.Method m) { return false; }
 }

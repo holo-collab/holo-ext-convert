@@ -36,3 +36,6 @@ interface ConfigurableSource : Source {
 
     fun setupPreferenceScreen(screen: androidx.preference.PreferenceScreen)
 }
+
+/** Marker of a source that is not metered (no request limit applies to it). */
+interface UnmeteredSource

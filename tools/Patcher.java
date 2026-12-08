@@ -41,6 +41,7 @@ public class Patcher {
         r("java/lang/Thread", "sleep", "(J)V", "sleep", "(J)V");
         r("kotlinx/coroutines/Dispatchers", "getIO", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
+        r("java/lang/reflect/Method", "isDefault", "()Z", "methodIsDefault", "(Ljava/lang/reflect/Method;)Z");
         r("java/lang/Class", "getResource", "(Ljava/lang/String;)Ljava/net/URL;", "getResource", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/net/URL;");
         r("java/lang/Class", "getGenericSuperclass", "()Ljava/lang/reflect/Type;", "getGenericSuperclass", "(Ljava/lang/Class;)Ljava/lang/reflect/Type;");
     }
