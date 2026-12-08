@@ -3,6 +3,8 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.SimpleRemapper;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -41,6 +43,17 @@ public class Patcher {
         r("kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("java/lang/Class", "getResource", "(Ljava/lang/String;)Ljava/net/URL;", "getResource", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/net/URL;");
         r("java/lang/Class", "getGenericSuperclass", "()Ljava/lang/reflect/Type;", "getGenericSuperclass", "(Ljava/lang/Class;)Ljava/lang/reflect/Type;");
+    }
+
+    /**
+     * JDK classes that are replaced by a stand-in class of the same shape (every reference to them, in field
+     * and method types, in calls and in casts, points to the stand-in instead). Used where TeaVM's own class
+     * cannot be replaced by a T-prefixed one.
+     */
+    static final Map<String, String> CLASS_MAP = new HashMap<>();
+    static {
+        // TeaVM's SecureRandom is seeded from the clock and drags in browser classes; the stand-in asks the host.
+        CLASS_MAP.put("java/security/SecureRandom", "probe/holo/java/security/SecureRandom");
     }
 
     static int rewritten;
@@ -83,7 +96,7 @@ public class Patcher {
         ClassReader reader = new ClassReader(bytes);
         ClassWriter writer = new ClassWriter(0);
         boolean[] changed = {false};
-        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+        reader.accept(new ClassRemapper(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exc) {
                 return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, desc, sig, exc)) {
@@ -107,7 +120,13 @@ public class Patcher {
                     }
                 };
             }
-        }, 0);
+        }, new SimpleRemapper(CLASS_MAP) {
+            @Override public String map(String name) {
+                String m = super.map(name);
+                if (m != null && !m.equals(name)) changed[0] = true;
+                return m;
+            }
+        }), 0);
         return changed[0] ? writer.toByteArray() : bytes;
     }
 }

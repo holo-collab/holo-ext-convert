@@ -99,6 +99,14 @@ object Host {
         HostNative.log(Address.ofData(b), b.size)
     }
 
+    /** Random bytes from the host (WASI random_get). Reference runs on a JVM use java.util.Random, which is fine
+     *  for checks. */
+    @JvmStatic
+    fun randomBytes(out: ByteArray) {
+        if (jvm != null) { java.util.Random().nextBytes(out); return }
+        if (HostNative.random(Address.ofData(out), out.size) != 0) throw IllegalStateException("host gave no random bytes")
+    }
+
     @JvmStatic
     fun nowMillis(): Long = jvm?.nowMillis() ?: HostNative.nowMs()
 

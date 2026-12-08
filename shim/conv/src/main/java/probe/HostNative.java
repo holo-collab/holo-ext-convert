@@ -38,4 +38,8 @@ final class HostNative {
 
     @Import(name = "holo_result") @Include(value = "holo_host.h", isSystem = false)
     static native void result(Address data, int len);
+
+    /** Fills dst with len random bytes (the WASI random_get call); 0 when it worked. */
+    @Import(name = "holo_random") @Include(value = "holo_host.h", isSystem = false)
+    static native int random(Address dst, int len);
 }

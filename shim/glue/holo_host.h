@@ -1,6 +1,7 @@
 #pragma once
 /* Host interface of a converted extension module: everything comes from the "holo" import module. */
 #include <stdint.h>
+#include <wasi/api.h>
 
 #define HOLO_IMPORT(n) __attribute__((import_module("holo"), import_name(#n)))
 
@@ -13,3 +14,6 @@ HOLO_IMPORT(now_ms) int64_t holo_now_ms(void);
 HOLO_IMPORT(sleep_ms) void holo_sleep_ms(int32_t ms);
 HOLO_IMPORT(next_cmd) int32_t holo_next_cmd(void);
 HOLO_IMPORT(result) void holo_result(void* data, int32_t len);
+
+/* Random bytes from the host: the WASI random_get call. 0 when it worked. */
+static inline int32_t holo_random(void* buf, int32_t len) { return __wasi_random_get((uint8_t*) buf, (__wasi_size_t) len) == 0 ? 0 : -1; }

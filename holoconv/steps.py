@@ -39,7 +39,7 @@ def prepare(S, jar, bdir, log):
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
     shutil.copy(jar, inn / "extension.jar")
-    rc, out = run(["java", "-cp", f"{t / 'asm.jar'}:{t / 'patcher'}", "Patcher", inn, outp], S.t_prepare, log=log, nice=S.nice)
+    rc, out = run(["java", "-cp", f"{t / 'asm.jar'}:{t / 'asm-commons.jar'}:{t / 'patcher'}", "Patcher", inn, outp], S.t_prepare, log=log, nice=S.nice)
     if rc is None:
         raise StepFailed("timeout", f"prepare (call rewriter) took more than {S.t_prepare} s")
     if rc != 0:
