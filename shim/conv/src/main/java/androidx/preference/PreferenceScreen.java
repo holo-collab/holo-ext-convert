@@ -1,15 +1,16 @@
 package androidx.preference;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 
-@SuppressWarnings("unused")
-public class PreferenceScreen {
+/** The root of a source's settings: remembers which preferences file the rows' values live in. */
+public class PreferenceScreen extends PreferenceGroup {
+    final SharedPreferences prefs;
 
-  public boolean addPreference(Preference preference) {
-    throw new RuntimeException("Stub!");
-  }
+    public PreferenceScreen(Context context, SharedPreferences prefs) {
+        super(context);
+        this.prefs = prefs;
+    }
 
-  public Context getContext() {
-    throw new RuntimeException("Stub!");
-  }
+    public SharedPreferences getSharedPreferences() { return prefs; }
 }

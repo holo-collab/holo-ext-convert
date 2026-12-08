@@ -88,3 +88,138 @@ def run(S, log, wasm=None):
         parts = line.split("\t")
         rows.append(parts[1].replace("\\n", " ") if len(parts) > 1 else line)
     return rows, wasm
+
+
+# ---------------------------------------------------------------- runtime-3 contract (filters, settings)
+
+GOLDEN_FILTERS = [
+    {"type": "header", "name": "Filters can be combined"}, {"type": "separator"},
+    {"type": "text", "name": "Author", "state": ""},
+    {"type": "checkbox", "name": "Safe only", "state": True},
+    {"type": "tristate", "name": "Romance", "state": 0},
+    {"type": "select", "name": "Status", "values": ["Any", "Ongoing", "Done"], "state": 1},
+    {"type": "sort", "name": "Order", "values": ["Title", "Date"], "index": None, "ascending": False},
+    {"type": "group", "name": "Genres", "filters": [{"type": "tristate", "name": "Action", "state": 0},
+                                                      {"type": "tristate", "name": "Drama", "state": 0}]},
+]
+
+
+def _row(kind, key, title, value, summary="", enabled=True, entries=(), values=()):
+    return {"kind": kind, "key": key, "title": title, "summary": summary, "enabled": enabled, "value": value,
+            "entries": list(entries), "values": list(values)}
+
+
+GOLDEN_SETTINGS = [
+    _row("group", "", "Images", None),
+    _row("switch", "data_saver", "Data saver", False, "Full pictures"),
+    _row("list", "quality", "Quality", "hi", "Now: High", entries=["Low", "High"], values=["lo", "hi"]),
+    _row("multi", "langs", "Languages", ["en"], "Pick some", entries=["English", "French", "German"], values=["en", "fr", "de"]),
+    _row("text", "nick", "Nickname", "holo", "Shown nowhere"),
+    _row("switch", "cb", "Check box", True),
+    _row("list", "locked", "Refuses changes", "a", entries=["A", "B"], values=["a", "b"]),
+    _row("switch", "off", "Switched off", True, enabled=False),
+    _row("info", "", "About", None, "Version 1"),
+]
+
+DEFAULT_SEARCH = ["query=q", "Author=", "Safe only=true", "Romance=0", "Status=1", "Order=none/-", "Action=0", "Drama=0"]
+PREFS_DEFAULT = ["pref data_saver=false", "pref quality=hi", "pref langs=en", "pref nick=holo", "pref locked=a", "pref quality_seen=-"]
+
+
+def contract(S, wasm):
+    """Runs the runtime-3 commands against the self-test module: shapes (holoconv/contract.py) and exact values.
+    Returns result lines 'PASS name' or 'FAIL name: reason'."""
+    from . import contract as C
+    rows = []
+
+    def ok(name, cond, why=""):
+        rows.append(("PASS " if cond else "FAIL ") + "contract " + name + ("" if cond else f": {why}"[:500]))
+
+    def titles(answer):
+        return [l.split("\t")[1] for l in (answer or "").split("\n")[1:] if l]
+
+    def compact(v):
+        return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+
+    s = C.Session(S.runner_bin(), wasm)
+    try:
+        a, e = s.ask("version")
+        ok("version is 3", (a or "").strip() == "3", f"{a!r} {e}")
+        a, e = s.ask("sources")
+        f = (a or "").split("\n")[0].split("\t")
+        ok("sources line has the settings flag", len(f) == 6 and f[5] == "true", f"{a!r} {e}")
+        ok("sources line shape", a is not None and C.validate_sources(a) == [], str(C.validate_sources(a or "")))
+        a, e = s.ask("filters en")
+        ok("filters shape", a is not None and C.validate_filters(a) == [], f"{C.validate_filters(a or '')} {e}")
+        try:
+            got = json.loads(a)
+        except Exception:
+            got = None
+        ok("filters content", got == GOLDEN_FILTERS, f"got {a!r} {e}")
+        a2, _ = s.ask("filters en")
+        ok("filters the same every time", a2 == a and a is not None)
+        # search: defaults when the third field is missing or empty
+        for label, cmd in (("no filters field", "search en 1\tq"), ("empty filters field", "search en 1\tq\t")):
+            a, e = s.ask(cmd)
+            ok("search " + label, a is not None and C.validate_feed(a) == [] and titles(a)[:8] == DEFAULT_SEARCH,
+               f"{titles(a)[:8]} {e}")
+        # search with every state changed
+        ch = json.loads(json.dumps(GOLDEN_FILTERS))
+        ch[2]["state"] = 'a"b é'
+        ch[3]["state"] = False
+        ch[4]["state"] = 2
+        ch[5]["state"] = 2
+        ch[6]["index"], ch[6]["ascending"] = 1, True
+        ch[7]["filters"][0]["state"], ch[7]["filters"][1]["state"] = 1, 2
+        a, e = s.ask("search en 2\tq\t" + compact(ch))
+        want = ["query=q", 'Author=a"b é', "Safe only=false", "Romance=2", "Status=2", "Order=1/true", "Action=1", "Drama=2"]
+        ok("search with filters", a is not None and titles(a)[:8] == want, f"{titles(a)[:8]} {e}")
+        # a list that does not fit (fewer entries, a wrong kind at position 0): the text at position 2 still applies, the rest keep their defaults, no crash
+        a, e = s.ask("search en 1\tq\t" + compact([{"type": "checkbox", "name": "x", "state": True}, {"type": "separator"}, {"type": "text", "name": "Author", "state": "k"}]))
+        t = titles(a)[:8]
+        ok("search with a list that does not fit", a is not None and t[2:] == DEFAULT_SEARCH[2:] and t[1] == "Author=k", f"{t} {e}")
+        a, e = s.ask("search en 1\tq\tnot json")
+        ok("search with broken filters json answers an error", a is None and e, f"{a!r}")
+        # settings
+        a, e = s.ask("settings en")
+        ok("settings shape", a is not None and C.validate_settings(a) == [], f"{C.validate_settings(a or '')} {e}")
+        try:
+            got = json.loads(a)
+        except Exception:
+            got = None
+        ok("settings content", got == GOLDEN_SETTINGS, f"got {a!r} {e}")
+
+        def settings_now():
+            a, _ = s.ask("settings en")
+            return {r["key"]: r for r in json.loads(a)} if a else {}
+
+        def prefs_line(name):
+            a, _ = s.ask("search en 1\tq\t")
+            return [t for t in titles(a) if t.startswith("pref " + name + "=")]
+
+        a, e = s.ask("setsetting en data_saver\ttrue")
+        ok("setsetting switch answers OK", a is not None and C.validate_setsetting(a) == [], f"{a!r} {e}")
+        r = settings_now().get("data_saver", {})
+        ok("setsetting switch is shown and its summary follows", r.get("value") is True and r.get("summary") == "Smaller pictures", str(r))
+        ok("the extension's own code reads the new switch value", prefs_line("data_saver") == ["pref data_saver=true"], str(prefs_line("data_saver")))
+        s.ask('setsetting en quality\t"lo"')
+        r = settings_now().get("quality", {})
+        ok("setsetting list: value, %s summary", r.get("value") == "lo" and r.get("summary") == "Now: Low", str(r))
+        ok("setsetting list: the extension's change listener ran", prefs_line("quality_seen") == ["pref quality_seen=lo"], str(prefs_line("quality_seen")))
+        s.ask('setsetting en langs\t["fr","de"]')
+        r = settings_now().get("langs", {})
+        ok("setsetting multi", sorted(r.get("value", [])) == ["de", "fr"] and prefs_line("langs") == ["pref langs=de,fr"], f"{r} {prefs_line('langs')}")
+        s.ask('setsetting en nick\t"ann \\"x\\" é"')
+        r = settings_now().get("nick", {})
+        ok("setsetting text with quotes and a non-ASCII letter", r.get("value") == 'ann "x" é' and prefs_line("nick") == ['pref nick=ann "x" é'], f"{r} {prefs_line('nick')}")
+        a, e = s.ask('setsetting en locked\t"b"')
+        r = settings_now().get("locked", {})
+        ok("setsetting refused by the extension's listener: OK, value unchanged", a is not None and r.get("value") == "a", f"{a!r} {e} {r}")
+        a, e = s.ask('setsetting en nosuchkey\t"b"')
+        ok("setsetting unknown key answers an error", a is None and e, f"{a!r}")
+        a, e = s.ask('setsetting en data_saver\t"notabool"')
+        ok("setsetting wrong value type answers an error", a is None and e, f"{a!r}")
+        ok("settings stay valid after changes", C.validate_settings(s.ask("settings en")[0] or "") == [])
+    finally:
+        s.close()
+    # a fresh instance sees the saved values only through the module's stored preferences, so a new instance starts at the defaults
+    return rows

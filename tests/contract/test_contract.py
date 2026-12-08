@@ -1,0 +1,112 @@
+"""Checks of the format checkers themselves (no module needed): good answers pass, each kind of mistake is named.
+Run: python3 -m unittest discover -s tests/contract"""
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from holoconv import contract as c  # noqa: E402
+
+GOOD_FILTERS = [
+    {"type": "header", "name": "Note"}, {"type": "separator"},
+    {"type": "text", "name": "Author", "state": ""},
+    {"type": "checkbox", "name": "Safe", "state": False},
+    {"type": "tristate", "name": "Action", "state": 2},
+    {"type": "select", "name": "Status", "values": ["Any", "Ongoing"], "state": 1},
+    {"type": "sort", "name": "Order", "values": ["Title", "Date"], "index": None, "ascending": True},
+    {"type": "group", "name": "Genres", "filters": [{"type": "tristate", "name": "Drama", "state": 0}]},
+]
+GOOD_ROWS = [
+    {"kind": "group", "key": "", "title": "Images", "summary": "", "enabled": True, "value": None, "entries": [], "values": []},
+    {"kind": "info", "key": "", "title": "About", "summary": "x", "enabled": True, "value": None, "entries": [], "values": []},
+    {"kind": "switch", "key": "a", "title": "A", "summary": "", "enabled": True, "value": True, "entries": [], "values": []},
+    {"kind": "list", "key": "b", "title": "B", "summary": "", "enabled": True, "value": "x", "entries": ["X", "Y"], "values": ["x", "y"]},
+    {"kind": "multi", "key": "c", "title": "C", "summary": "", "enabled": False, "value": ["x"], "entries": ["X", "Y"], "values": ["x", "y"]},
+    {"kind": "text", "key": "d", "title": "D", "summary": "", "enabled": True, "value": "hi", "entries": [], "values": []},
+]
+
+
+def line(v):
+    return json.dumps(v, separators=(",", ":")) + "\n"
+
+
+class Filters(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(c.validate_filters(line(GOOD_FILTERS)), [])
+        self.assertEqual(c.validate_filters("[]\n"), [])
+
+    def test_bad(self):
+        def bad(i, patch, word):
+            f = json.loads(json.dumps(GOOD_FILTERS))
+            f[i].update(patch)
+            p = c.validate_filters(line(f))
+            self.assertTrue(p and word in p[0], (patch, p))
+        bad(3, {"state": 1}, "true or false")
+        bad(4, {"state": 3}, "0, 1 or 2")
+        bad(4, {"state": True}, "0, 1 or 2")
+        bad(5, {"state": 9}, "outside")
+        bad(6, {"index": "1"}, "index or null")
+        bad(7, {"filters": [{"type": "nope"}]}, "unknown type")
+        bad(2, {"state": None}, "string")
+        self.assertTrue(c.validate_filters("not json"))
+        self.assertTrue(c.validate_filters('{"a":1}'))
+        self.assertTrue(c.validate_filters("[]\n[]\n"))
+        self.assertTrue(c.validate_filters("Genre\nSort\n"))     # the old names-only answer is not the contract
+
+
+class Settings(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(c.validate_settings(line(GOOD_ROWS)), [])
+
+    def test_bad(self):
+        def bad(i, patch, word):
+            r = json.loads(json.dumps(GOOD_ROWS))
+            r[i].update(patch)
+            p = c.validate_settings(line(r))
+            self.assertTrue(p and word in p[0], (patch, p))
+        bad(2, {"value": "yes"}, "true or false")
+        bad(3, {"value": "z"}, "not one of")
+        bad(3, {"values": ["x"]}, "entries")
+        bad(4, {"value": "x"}, "list of strings")
+        bad(5, {"value": 3}, "string")
+        bad(0, {"kind": "slider"}, "unknown kind")
+        bad(2, {"enabled": "true"}, "enabled")
+        r = json.loads(json.dumps(GOOD_ROWS))
+        r[2]["key"] = "b"
+        self.assertTrue(any("twice" in x for x in c.validate_settings(line(r))))
+
+
+class Others(unittest.TestCase):
+    def test_feed(self):
+        self.assertEqual(c.validate_feed("hasNextPage\ttrue\n/a\tT\thttp://x\n"), [])
+        self.assertTrue(c.validate_feed("/a\tT\thttp://x\n"))
+        self.assertTrue(c.validate_feed("hasNextPage\tfalse\n/a\tT\n"))
+
+    def test_sources(self):
+        self.assertEqual(c.validate_sources("1\ten\tN\ttrue\thttp://x\n"), [])
+        self.assertEqual(c.validate_sources("1\ten\tN\ttrue\thttp://x\ttrue\n"), [])
+        self.assertEqual(c.validate_sources("1\ten\tN\ttrue\thttp://x\tfalse\tanime\n"), [])
+        self.assertTrue(c.validate_sources("1\ten\tN\ttrue\thttp://x\tmaybe\n"))
+
+    def test_mutate(self):
+        m, what = c.mutate_filters(GOOD_FILTERS)
+        self.assertIn("tristate Action", what)         # the first tri-state, then the select (moved off its default)
+        self.assertIn("select Status -> Any", what)
+        self.assertEqual(m[4]["state"], 1)
+        self.assertEqual(m[5]["state"], 0)
+        self.assertEqual(GOOD_FILTERS[7]["filters"][0]["state"], 0)
+        m, what = c.mutate_filters([{"type": "text", "name": "A", "state": ""}])
+        self.assertEqual(m[0]["state"], "holo")
+        self.assertIsNone(c.mutate_filters([{"type": "header", "name": "x"}])[1])
+
+    def test_new_value(self):
+        self.assertEqual(c.new_value(GOOD_ROWS[2]), False)
+        self.assertEqual(c.new_value(GOOD_ROWS[3]), "y")
+        self.assertEqual(c.new_value(GOOD_ROWS[4]), [])
+        self.assertEqual(c.new_value(GOOD_ROWS[5]), "hix")
+        self.assertIsNone(c.new_value(GOOD_ROWS[0]))
+
+
+if __name__ == "__main__":
+    unittest.main()

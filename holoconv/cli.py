@@ -71,6 +71,20 @@ def cmd_check_one(S, a):
     return 0 if res.get("stage") == "ok" else 1
 
 
+def cmd_contract(S, a):
+    """Runs the runtime-3 commands (filters, search with filters, settings, setsetting) against a module and checks
+    every answer against the agreed format. --live also lets the filtered search use the network (one call)."""
+    from . import contract
+    res = contract.contract_run(S.runner_bin(), a.module, a.lang, live=a.live, search_query=a.query)
+    for name, r in res.items():
+        print(("PASS " if r["ok"] else "FAIL ") + name + (f"  [{r['note']}]" if r["note"] else ""))
+        for p in r["problems"][:4]:
+            print("     " + p[:300])
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False))
+    return 0 if all(r["ok"] for r in res.values()) else 1
+
+
 def cmd_verify_index(S, a):
     import subprocess
     r = subprocess.run([str(S.runner_bin()), "--verify-index", a.index], capture_output=True, text=True)
@@ -114,6 +128,7 @@ def cmd_selftest(S, a):
         return 0 if rows and all(r.startswith("PASS") for r in rows) else 1
     wasm = Path(a.module) if a.module else None
     rows, wasm = selftest.run(S, log, wasm)
+    rows += selftest.contract(S, wasm)
     bad = [r for r in rows if not r.startswith("PASS")]
     for r in rows:
         print(r)
@@ -257,6 +272,13 @@ def main(argv=None):
     sp.add_argument("--workers", type=int, default=4)
     sp.add_argument("--cached-index", action="store_true")
     sp.set_defaults(fn=cmd_scan_all)
+    sp = sub.add_parser("contract", help="check a module's filters/search/settings/setsetting answers against the runtime-3 format")
+    sp.add_argument("module")
+    sp.add_argument("--lang", default="en")
+    sp.add_argument("--live", action="store_true", help="allow network (the filtered search)")
+    sp.add_argument("--query", default="a")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_contract)
     sp = sub.add_parser("selftest", help="build and run the stand-in self-test module (offline)")
     sp.add_argument("--module", help="run an already built self-test module")
     sp.add_argument("--jvm", action="store_true", help="run the checks on a normal JVM instead (real JDK classes)")

@@ -2,27 +2,14 @@ package androidx.preference;
 
 import android.content.Context;
 
-@SuppressWarnings("unused")
 public abstract class DialogPreference extends Preference {
+    CharSequence dialogTitle;
+    CharSequence dialogMessage;
 
-  public DialogPreference(Context context) {
-    super(context);
-    throw new RuntimeException("Stub!");
-  }
+    public DialogPreference(Context context) { super(context); }
 
-  public CharSequence getDialogTitle() {
-    throw new RuntimeException("Stub!");
-  }
-
-  public void setDialogTitle(CharSequence dialogTitle) {
-    throw new RuntimeException("Stub!");
-  }
-
-  public CharSequence getDialogMessage() {
-    throw new RuntimeException("Stub!");
-  }
-
-  public void setDialogMessage(CharSequence dialogMessage) {
-    throw new RuntimeException("Stub!");
-  }
+    public CharSequence getDialogTitle() { return dialogTitle; }
+    public void setDialogTitle(CharSequence dialogTitle) { this.dialogTitle = dialogTitle; }
+    public CharSequence getDialogMessage() { return dialogMessage; }
+    public void setDialogMessage(CharSequence dialogMessage) { this.dialogMessage = dialogMessage; }
 }

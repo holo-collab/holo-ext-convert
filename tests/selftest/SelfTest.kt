@@ -6,7 +6,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 
 /** A fake extension: its "popular" answer lists the checks. See holoconv/selftest.py. */
-class SelfTestSource : HttpSource() {
+class SelfTestSource : HttpSource(), eu.kanade.tachiyomi.source.ConfigurableSource {
     override val name = "selftest"
     override val lang = "en"
     override val id = 1L
@@ -21,6 +21,25 @@ class SelfTestSource : HttpSource() {
         prefs.edit().putString("k", "v").apply()
         prefs.getString("k", null)
         client.newCall(okhttp3.Request.Builder().url(baseUrl).build()).execute().close()
+    }
+
+    override fun getFilterList(): FilterList = contractFilters()
+
+    override fun setupPreferenceScreen(screen: androidx.preference.PreferenceScreen) = contractScreen(screen, getSourcePreferences())
+
+    // Contract test: one title per received filter state, then the values of settings as this code reads them.
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
+        val rows = ArrayList<String>()
+        rows.add("query=$query")
+        describeFilters(filters, rows)
+        val p = getSourcePreferences()
+        rows.add("pref data_saver=${p.getBoolean("data_saver", false)}")
+        rows.add("pref quality=${p.getString("quality", "hi")}")
+        rows.add("pref langs=${p.getStringSet("langs", setOf("en"))!!.sorted().joinToString(",")}")
+        rows.add("pref nick=${p.getString("nick", "holo")}")
+        rows.add("pref locked=${p.getString("locked", "a")}")
+        rows.add("pref quality_seen=${p.getString("quality_seen", "-")}")
+        return MangasPage(rows.map { r -> SManga.create().apply { url = "/"; title = r } }, false)
     }
 
     override suspend fun getPopularManga(page: Int): MangasPage {
@@ -57,4 +76,6 @@ fun runAll(sink: (String) -> Unit, only: Int = -1) {
     val c = Checks(sink, only)
     cryptoChecks(c)
     otherChecks(c)
+    gapChecks(c)
+    gapChecks2(c)
 }

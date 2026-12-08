@@ -53,7 +53,7 @@ fn verify_index(path: &str) {
                 }
             }
         }
-        if e.runtime > index::RUNTIME || e.build != index::BUILD {
+        if e.runtime > index::MAX_RUNTIME || e.build != index::BUILD {
             problems.push(format!("{}: runtime {} / build {} not accepted by the app", e.pkg, e.runtime, e.build));
         }
         if e.sources.is_empty() {
@@ -73,6 +73,7 @@ fn main() {
         std::process::exit(2);
     };
     let mut live = false;
+    let mut stdin_mode = false;
     let mut net_on = false;
     let mut lang: Option<String> = None;
     let mut cmds: Vec<String> = Vec::new();
@@ -83,6 +84,9 @@ fn main() {
             "--live" => net_on = true,
             "--lang" => lang = args.next(),
             "--cmd" => cmds.extend(args.next()),
+            // read command lines from standard input, one answer line (JSON) per command: lets a caller use
+            // one answer to build the next command (filters -> search with filters; settings -> setsetting)
+            "--stdin" => stdin_mode = true,
             other => {
                 eprintln!("unknown argument {other}");
                 std::process::exit(2);
@@ -153,6 +157,25 @@ fn main() {
             }
             Err(e) => json!({"lang": l, "ms": ms, "ok": false, "error": e}),
         };
+    }
+    if stdin_mode {
+        use std::io::{BufRead, Write};
+        out["stage"] = json!("ok");
+        println!("{out}");
+        let _ = std::io::stdout().flush();
+        for line in std::io::stdin().lock().lines() {
+            let Ok(c) = line else { break };
+            if c.is_empty() {
+                continue;
+            }
+            let t = Instant::now();
+            let r = inst.ask(&c, Duration::from_secs(60));
+            let rec = json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok(), "error": r.err()});
+            println!("{rec}");
+            let _ = std::io::stdout().flush();
+        }
+        let _ = std::fs::remove_file(prefs_file);
+        return;
     }
     let mut extra = Vec::new();
     for c in cmds {

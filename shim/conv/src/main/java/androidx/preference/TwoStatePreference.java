@@ -2,43 +2,38 @@ package androidx.preference;
 
 import android.content.Context;
 
-@SuppressWarnings("unused")
 public class TwoStatePreference extends Preference {
+    CharSequence summaryOn;
+    CharSequence summaryOff;
+    boolean disableDependentsState;
 
-  public TwoStatePreference(Context context) {
-    super(context);
-    throw new RuntimeException("Stub!");
-  }
+    public TwoStatePreference(Context context) { super(context); }
 
-  public boolean isChecked() {
-    throw new RuntimeException("Stub!");
-  }
+    private static boolean nonEmpty(CharSequence s) { return s != null && s.length() > 0; }
 
-  public void setChecked(boolean checked) {
-    throw new RuntimeException("Stub!");
-  }
+    @Override boolean hasValue() { return true; }
 
-  public CharSequence getSummaryOn() {
-    throw new RuntimeException("Stub!");
-  }
+    public boolean isChecked() {
+        android.content.SharedPreferences p = prefs();
+        boolean def = defaultValue instanceof Boolean && (Boolean) defaultValue;
+        return p != null && key != null ? p.getBoolean(key, def) : def;
+    }
 
-  public void setSummaryOn(CharSequence summary) {
-    throw new RuntimeException("Stub!");
-  }
+    public void setChecked(boolean checked) { if (key != null && prefs() != null) save(checked); }
+    @Override void save(Object v) { prefs().edit().putBoolean(key, (Boolean) v).apply(); }
 
-  public CharSequence getSummaryOff() {
-    throw new RuntimeException("Stub!");
-  }
+    public CharSequence getSummaryOn() { return summaryOn; }
+    public void setSummaryOn(CharSequence summary) { summaryOn = summary; }
+    public CharSequence getSummaryOff() { return summaryOff; }
+    public void setSummaryOff(CharSequence summary) { summaryOff = summary; }
+    public boolean getDisableDependentsState() { return disableDependentsState; }
+    public void setDisableDependentsState(boolean d) { disableDependentsState = d; }
 
-  public void setSummaryOff(CharSequence summary) {
-    throw new RuntimeException("Stub!");
-  }
-
-  public boolean getDisableDependentsState() {
-    throw new RuntimeException("Stub!");
-  }
-
-  public void setDisableDependentsState(boolean disableDependentsState) {
-    throw new RuntimeException("Stub!");
-  }
+    /** As the real class: the on/off texts win when set for the current state, else the plain summary. */
+    @Override public CharSequence getSummary() {
+        boolean on = isChecked();
+        if (on && nonEmpty(summaryOn)) return summaryOn;
+        if (!on && nonEmpty(summaryOff)) return summaryOff;
+        return summary;
+    }
 }

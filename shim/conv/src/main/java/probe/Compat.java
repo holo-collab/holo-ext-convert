@@ -28,6 +28,47 @@ public final class Compat {
         throw new ClassNotFoundException(name);
     }
 
+    /** Regular expression text as TeaVM's regex engine can read it. Its lookup of \p{N} (any number) always fails (the
+     *  table has the entry as "N" while the lexer asks for "IsN"), so \p{N} and \pN become its three parts: written
+     *  flat inside a character class ([^\p{L}\p{N}] -> [^\p{L}\p{Nd}\p{Nl}\p{No}]) and as a class of their own outside
+     *  one. \P{N} outside a class becomes the negated class; inside a class it becomes a nested negated class (right
+     *  in a plain class; inside a negated class TeaVM reads nesting the way Java 8 did, so that one case differs).
+     *  Text without \p or \P is returned as it is. A backslash pair (an escaped backslash) is skipped as a unit. */
+    public static String regexText(String re) {
+        if (re == null || (re.indexOf("\\p") < 0 && re.indexOf("\\P") < 0)) return re;
+        StringBuilder sb = new StringBuilder(re.length() + 16);
+        int n = re.length();
+        int depth = 0;
+        for (int i = 0; i < n; i++) {
+            char c = re.charAt(i);
+            if (c == '[') { depth++; sb.append(c); continue; }
+            if (c == ']') { if (depth > 0) depth--; sb.append(c); continue; }
+            if (c != '\\' || i + 1 >= n) { sb.append(c); continue; }
+            char d = re.charAt(i + 1);
+            if ((d == 'p' || d == 'P') && i + 2 < n) {
+                int skip = re.startsWith("{N}", i + 2) ? 4 : re.charAt(i + 2) == 'N' ? 2 : 0;
+                if (skip > 0) {
+                    String parts = "\\p{Nd}\\p{Nl}\\p{No}";
+                    if (d == 'p') sb.append(depth > 0 ? parts : "[" + parts + "]");
+                    else sb.append("[^").append(parts).append(']');
+                    i += skip;
+                    continue;
+                }
+            }
+            sb.append(c).append(d);
+            i++;
+        }
+        return sb.toString();
+    }
+
+    public static java.util.regex.Pattern regexCompile(String re) { return java.util.regex.Pattern.compile(regexText(re)); }
+    public static java.util.regex.Pattern regexCompile(String re, int flags) { return java.util.regex.Pattern.compile(regexText(re), flags); }
+    public static boolean regexMatches(String s, String re) { return java.util.regex.Pattern.compile(regexText(re)).matcher(s).matches(); }
+    public static String regexReplaceAll(String s, String re, String with) { return java.util.regex.Pattern.compile(regexText(re)).matcher(s).replaceAll(with); }
+    public static String regexReplaceFirst(String s, String re, String with) { return java.util.regex.Pattern.compile(regexText(re)).matcher(s).replaceFirst(with); }
+    public static String[] regexSplit(String s, String re) { return java.util.regex.Pattern.compile(regexText(re)).split(s, 0); }
+    public static String[] regexSplit(String s, String re, int limit) { return java.util.regex.Pattern.compile(regexText(re)).split(s, limit); }
+
     public static void yieldThread() {}
 
     public static java.util.Enumeration<java.net.URL> getResources(ClassLoader cl, String name) {

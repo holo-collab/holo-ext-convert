@@ -2,43 +2,45 @@ package androidx.preference;
 
 import android.content.Context;
 
-@SuppressWarnings("unused")
-public class ListPreference extends Preference {
+public class ListPreference extends DialogPreference {
+    private CharSequence[] entries;
+    private CharSequence[] entryValues;
 
-  public ListPreference(Context context) {
-    super(context);
-    throw new RuntimeException("Stub!");
-  }
+    public ListPreference(Context context) { super(context); }
 
-  public CharSequence[] getEntries() {
-    throw new RuntimeException("Stub!");
-  }
+    @Override boolean hasValue() { return true; }
 
-  public void setEntries(CharSequence[] entries) {
-    throw new RuntimeException("Stub!");
-  }
+    public CharSequence[] getEntries() { return entries; }
+    public void setEntries(CharSequence[] entries) { this.entries = entries; }
+    public CharSequence[] getEntryValues() { return entryValues; }
+    public void setEntryValues(CharSequence[] entryValues) { this.entryValues = entryValues; }
 
-  public int findIndexOfValue(String value) {
-    throw new RuntimeException("Stub!");
-  }
+    public int findIndexOfValue(String value) {
+        if (value != null && entryValues != null)
+            for (int i = entryValues.length - 1; i >= 0; i--) if (entryValues[i].toString().equals(value)) return i;
+        return -1;
+    }
 
-  public CharSequence[] getEntryValues() {
-    throw new RuntimeException("Stub!");
-  }
+    public void setValueIndex(int index) { if (entryValues != null) setValue(entryValues[index].toString()); }
 
-  public void setEntryValues(CharSequence[] entryValues) {
-    throw new RuntimeException("Stub!");
-  }
+    public String getValue() {
+        android.content.SharedPreferences p = prefs();
+        String def = defaultValue instanceof String ? (String) defaultValue : null;
+        return p != null && key != null ? p.getString(key, def) : def;
+    }
 
-  public void setValueIndex(int index) {
-    throw new RuntimeException("Stub!");
-  }
+    public void setValue(String value) { if (key != null && prefs() != null) save(value); }
+    @Override void save(Object v) { prefs().edit().putString(key, (String) v).apply(); }
 
-  public String getValue() {
-    throw new RuntimeException("Stub!");
-  }
+    public CharSequence getEntry() {
+        int i = findIndexOfValue(getValue());
+        return i >= 0 && entries != null && i < entries.length ? entries[i] : null;
+    }
 
-  public void setValue(String value) {
-    throw new RuntimeException("Stub!");
-  }
+    /** As the real class: a "%s" in the summary stands for the chosen entry. */
+    @Override public CharSequence getSummary() {
+        if (summary == null || summary.length() == 0) return summary;
+        CharSequence e = getEntry();
+        return summary.toString().replace("%s", e == null ? "" : e.toString());
+    }
 }

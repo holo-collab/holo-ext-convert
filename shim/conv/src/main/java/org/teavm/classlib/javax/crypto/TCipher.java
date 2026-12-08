@@ -89,6 +89,33 @@ public class TCipher {
     public final byte[] update(byte[] in) { need(); return c.update(in, 0, in.length); }
     public final byte[] update(byte[] in, int off, int len) { need(); return c.update(in, off, len); }
 
+    /** Into the caller's array: what update() hands back is copied to [out] at [outOff]. Returns the number of bytes
+     *  written. (As the JDK says, a too small [out] is a ShortBufferException; here the input is already taken by then.) */
+    public final int update(byte[] in, int off, int len, byte[] out) throws javax.crypto.ShortBufferException { return update(in, off, len, out, 0); }
+
+    public final int update(byte[] in, int off, int len, byte[] out, int outOff) throws javax.crypto.ShortBufferException {
+        return put(update(in, off, len), out, outOff);
+    }
+
+    public final int doFinal(byte[] out, int outOff) throws javax.crypto.ShortBufferException, javax.crypto.IllegalBlockSizeException, javax.crypto.BadPaddingException {
+        return put(doFinal(new byte[0], 0, 0), out, outOff);
+    }
+
+    public final int doFinal(byte[] in, int off, int len, byte[] out) throws javax.crypto.ShortBufferException, javax.crypto.IllegalBlockSizeException, javax.crypto.BadPaddingException {
+        return doFinal(in, off, len, out, 0);
+    }
+
+    public final int doFinal(byte[] in, int off, int len, byte[] out, int outOff) throws javax.crypto.ShortBufferException, javax.crypto.IllegalBlockSizeException, javax.crypto.BadPaddingException {
+        return put(doFinal(in, off, len), out, outOff);
+    }
+
+    private static int put(byte[] result, byte[] out, int outOff) throws javax.crypto.ShortBufferException {
+        if (result == null) return 0;
+        if (out == null || outOff < 0 || out.length - outOff < result.length) throw new javax.crypto.ShortBufferException("Output buffer too short: need " + result.length + " bytes");
+        System.arraycopy(result, 0, out, outOff, result.length);
+        return result.length;
+    }
+
     public final byte[] doFinal() throws javax.crypto.IllegalBlockSizeException, javax.crypto.BadPaddingException {
         return doFinal(new byte[0], 0, 0);
     }
