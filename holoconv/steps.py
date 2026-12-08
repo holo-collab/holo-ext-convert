@@ -30,7 +30,7 @@ def dex_to_jar(S, apk, jar, log):
             zj.writestr("AndroidManifest.xml", za.read("AndroidManifest.xml"))
 
 
-def prepare(S, jar, bdir, log):
+def prepare(S, jar, bdir, log, anime=False):
     """Rewrites unsupported JDK calls in the extension jar and writes the per-extension source files."""
     t = S.tools
     inn = bdir / "jar-in"
@@ -59,6 +59,7 @@ def prepare(S, jar, bdir, log):
         raise StepFailed("prepare", f"the manifest names several extension classes: {classes}")
     (conv / "src/main/java/probe/EntryClass.java").write_text(
         "package probe;\n\n/** Written by the converter. */\npublic final class EntryClass {\n"
+        f"    public static final boolean ANIME = {'true' if anime else 'false'};\n"
         f"    public static Object create() {{ return new {classes[0]}(); }}\n}}\n")
     # Injekt type table (generic superclass arguments by javap) and resources the extension reads
     cls = [n[:-6].replace("/", ".") for n in names if n.endswith(".class")]

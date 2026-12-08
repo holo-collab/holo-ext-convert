@@ -68,6 +68,8 @@ class Settings(unittest.TestCase):
         bad(2, {"value": "yes"}, "true or false")
         bad(3, {"value": "z"}, "not one of")
         bad(3, {"values": ["x"]}, "entries")
+        r = json.loads(json.dumps(GOOD_ROWS)); r[3].update(value="1", entries=[], values=[])      # entries filled from the network later
+        self.assertEqual(c.validate_settings(line(r)), [])
         bad(4, {"value": "x"}, "list of strings")
         bad(5, {"value": 3}, "string")
         bad(0, {"kind": "slider"}, "unknown kind")
@@ -106,6 +108,44 @@ class Others(unittest.TestCase):
         self.assertEqual(c.new_value(GOOD_ROWS[4]), [])
         self.assertEqual(c.new_value(GOOD_ROWS[5]), "hix")
         self.assertIsNone(c.new_value(GOOD_ROWS[0]))
+
+
+VIDEO = {"token": "v|abc", "title": "720p", "url": "https://cdn.example/a.mp4", "preferred": True,
+         "headers": {"Referer": "https://x/"}, "subtitles": [{"url": "https://x/a.vtt", "lang": "en"}], "audio": [], "detail": ""}
+
+
+class Anime(unittest.TestCase):
+    def test_details(self):
+        good = "title\tT\nauthor\t\nartist\t\nstatus\t1\ngenre\ta, b\nthumbnail\thttp://x\ndescription\td\n"
+        self.assertEqual(c.validate_details(good), [])
+        self.assertTrue(c.validate_details(good.replace("status\t1", "status\t9")))
+        self.assertTrue(c.validate_details("title\tT\n"))
+
+    def test_episodes(self):
+        self.assertEqual(c.validate_episodes("/e/1\tEpisode 1\t1.0\t0\t\n/e/2\tEpisode 2\t2.0\t1700000000000\tg\n"), [])
+        self.assertTrue(c.validate_episodes("/e/1\tEpisode 1\tone\t0\t\n"))
+        self.assertTrue(c.validate_episodes("/e/1\tEpisode 1\t1.0\t2024-01-01\t\n"))
+        self.assertTrue(c.validate_episodes("/e/1\tEpisode 1\t1.0\t0\n"))
+
+    def test_videos(self):
+        good = [{"name": "Direct", "token": "h|0", "lazy": False, "videos": [VIDEO]}, {"name": "Backup", "token": "h|1", "lazy": True, "videos": []}]
+        self.assertEqual(c.validate_videos(line(good)), [])
+        self.assertEqual(c.validate_videos("[]\n"), [])
+        bad = json.loads(json.dumps(good)); bad[1]["videos"] = [VIDEO]
+        self.assertTrue(any("lazy" in x for x in c.validate_videos(line(bad))))
+        bad = json.loads(json.dumps(good)); bad[0]["videos"][0]["url"] = "ftp://x"
+        self.assertTrue(any("http" in x for x in c.validate_videos(line(bad))))
+        bad = json.loads(json.dumps(good)); bad[0]["videos"][0]["token"] = "s12|x"
+        self.assertTrue(any("prefix" in x for x in c.validate_videos(line(bad))))
+        bad = json.loads(json.dumps(good)); bad[0]["videos"][0]["headers"] = {"a": 1}
+        self.assertTrue(c.validate_videos(line(bad)))
+
+    def test_hoster_and_resolve(self):
+        self.assertEqual(c.validate_video_list(line([VIDEO])), [])
+        self.assertEqual(c.validate_resolved(line(VIDEO)), [])
+        empty = dict(VIDEO, url="")
+        self.assertTrue(c.validate_resolved(line(empty)))
+        self.assertEqual(c.validate_video_list(line([empty])), [])      # an unresolved video is fine in a list
 
 
 if __name__ == "__main__":

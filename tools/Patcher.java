@@ -111,6 +111,13 @@ public class Patcher {
                 return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, desc, sig, exc)) {
                     @Override
                     public void visitMethodInsn(int op, String owner, String mname, String mdesc, boolean itf) {
+                        // Android packages (dex2jar, D8) write Kotlin's "-" in inline-class method names as "_": the real
+                        // OkHttp has maxAge-LRDsOJo (a kotlin.time.Duration argument), the package calls maxAge_LRDsOJo.
+                        if (owner.startsWith("okhttp3/") && mname.endsWith("_LRDsOJo")) {
+                            mname = mname.substring(0, mname.length() - 8) + "-LRDsOJo";
+                            rewritten++;
+                            changed[0] = true;
+                        }
                         String[] to = REDIRECT.get(owner + "." + mname + mdesc);
                         if (to == null && op == Opcodes.INVOKEVIRTUAL && mname.equals("setContextClassLoader")) {
                             // Thread subclasses (kotlinx's scheduler Worker) call it on themselves.

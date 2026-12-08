@@ -126,7 +126,7 @@ object Contract {
     /** True when the source has at least one row to show. Never throws. */
     fun hasSettings(src: Source): Boolean = try { screen(src)?.let { rows(it).isNotEmpty() } ?: false } catch (t: Throwable) { false }
 
-    private fun rows(group: androidx.preference.PreferenceGroup): List<androidx.preference.Preference> {
+    internal fun rows(group: androidx.preference.PreferenceGroup): List<androidx.preference.Preference> {
         val out = ArrayList<androidx.preference.Preference>()
         for (i in 0 until group.preferenceCount) {
             val p = group.getPreference(i)

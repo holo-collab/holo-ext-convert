@@ -32,10 +32,10 @@ def prepare(S, as_jar):
     return bdir
 
 
-def set_entry(conv, real):
-    body = "new selftest.SelfTestSource()" if real else "null"
+def set_entry(conv, real, anime=False):
+    body = ("new selftest.AnimeSelfTestSource()" if anime else "new selftest.SelfTestSource()") if real else "null"
     (conv / "src/main/java/probe/EntryClass.java").write_text(
-        f"package probe;\n\npublic final class EntryClass {{\n    public static Object create() {{ return {body}; }}\n}}\n")
+        f"package probe;\n\npublic final class EntryClass {{\n    public static final boolean ANIME = {'true' if anime else 'false'};\n    public static Object create() {{ return {body}; }}\n}}\n")
 
 
 def jvm(S, log):
@@ -49,7 +49,7 @@ def jvm(S, log):
     return rows, out
 
 
-def build(S, log):
+def build(S, log, anime=False):
     from .setup import gradle
     bdir = prepare(S, as_jar=True)
     conv = bdir / "conv"
@@ -65,9 +65,9 @@ def build(S, log):
     if rc != 0:
         raise StepFailed("prepare", "call rewriter failed: " + out[-400:])
     # 3. the module
-    set_entry(conv, True)
+    set_entry(conv, True, anime)
     csrc, _ = steps.teavm(S, bdir, "selftest", log)
-    wasm = bdir / "selftest.wasm"
+    wasm = bdir / ("selftest-anime.wasm" if anime else "selftest.wasm")
     steps.wasm(S, csrc, wasm, log)
     return wasm
 
@@ -223,3 +223,84 @@ def contract(S, wasm):
         s.close()
     # a fresh instance sees the saved values only through the module's stored preferences, so a new instance starts at the defaults
     return rows
+
+
+# ------------------------------------------------------------------------------------------ anime commands (STEP9)
+
+def anime(S, log, wasm=None):
+    """Builds the fake anime extension (tests/selftest/AnimeSelfTest.kt) as a module and runs every anime command
+    against it, offline. Returns result lines 'PASS name' or 'FAIL name: reason'."""
+    from . import contract as C
+    wasm = wasm or build(S, log, anime=True)
+    rows = []
+
+    def ok(name, cond, why=""):
+        rows.append(("PASS " if cond else "FAIL ") + "anime " + name + ("" if cond else f": {why}"[:600]))
+
+    def compact(v):
+        return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+
+    s = C.Session(S.runner_bin(), wasm)
+    try:
+        a, e = s.ask("version")
+        ok("version", (a or "").strip() == "3", f"{a!r} {e}")
+        a, e = s.ask("sources")
+        want = "2\ten\tanimetest\ttrue\thttps://animetest.invalid\ttrue\tanime\n"
+        ok("sources line: seven fields, the seventh is anime, settings true", a == want, f"{a!r} {e}")
+        ok("sources shape", C.validate_sources(a or "") == [])
+        a, e = s.ask("popular en 1")
+        ok("popular", a == "hasNextPage\ttrue\n/a/1\tOne\\tTabbed\thttps://animetest.invalid/1.jpg\n/a/2\tTwo\t\n", f"{a!r} {e}")
+        a, e = s.ask("popular en 3")
+        ok("popular last page has no next", (a or "").startswith("hasNextPage\tfalse\n"), f"{a!r} {e}")
+        a, e = s.ask("latest en 2")
+        ok("latest", a == "hasNextPage\tfalse\n/a/9\tLatest 2\thttps://animetest.invalid/9.jpg\n", f"{a!r} {e}")
+        a, e = s.ask("filters en")
+        ok("filters (same shape and content as manga)", a is not None and C.validate_filters(a) == [] and json.loads(a) == GOLDEN_FILTERS, f"{a!r} {e}")
+        ch = json.loads(json.dumps(GOLDEN_FILTERS))
+        ch[2]["state"], ch[3]["state"], ch[4]["state"], ch[5]["state"] = "x", False, 1, 2
+        ch[6]["index"], ch[6]["ascending"] = 0, True
+        ch[7]["filters"][1]["state"] = 2
+        a, e = s.ask("search en 1\tq\t" + compact(ch))
+        got = [l.split("\t")[1] for l in (a or "").split("\n")[1:] if l]
+        ok("search with filters", got[:8] == ["query=q", "Author=x", "Safe only=false", "Romance=1", "Status=2", "Order=0/true", "Action=0", "Drama=2"], f"{got} {e}")
+        a, e = s.ask("settings en")
+        ok("settings (same as manga)", a is not None and C.validate_settings(a) == [] and json.loads(a) == GOLDEN_SETTINGS, f"{a!r} {e}")
+        a, e = s.ask("setsetting en data_saver\ttrue")
+        a2, e2 = s.ask("search en 1\tq\t")
+        ok("setsetting reaches the extension's own preferences", a is not None and "pref data_saver=true" in (a2 or ""), f"{a!r} {e} {a2!r}")
+        a, e = s.ask("details en /a/1")
+        want = ("title\tDetails of /a/1\nauthor\tAn Author\nartist\t\nstatus\t2\ngenre\tAction, Drama\nthumbnail\thttps://animetest.invalid/t.jpg\n"
+                "description\tLine one\\nLine two\\twith a tab and a back\\\\slash\n")
+        ok("details", a == want and C.validate_details(a) == [], f"{a!r} {e}")
+        a, e = s.ask("episodes en /a/1")
+        want = ("/e/10\tEp 10: the title\t10.0\t0\t\n/e/3\tEp 3: the title\t3.0\t1700000000000\t\n/e/2\tEpisode 2\t2.0\t0\t\n/e/1\tEp 1: the title\t1.0\t0\tGroup\n")
+        ok("episodes: newest first, five fields", a == want and C.validate_episodes(a) == [], f"{a!r} {e}")
+        a, e = s.ask("videos en /e/3")
+        ok("videos shape", a is not None and C.validate_videos(a) == [], f"{C.validate_videos(a or '')} {e}")
+        servers = json.loads(a) if a else []
+        brief = [(x["name"], x["lazy"], [(v["title"], v["url"], v["preferred"], v["headers"], v["subtitles"], v["audio"]) for v in x["videos"]]) for x in servers]
+        want = [("Direct", False, [("720p", "https://cdn.test/3/720.mp4", True, {"Referer": "https://animetest.invalid/"}, [{"url": "https://cdn.test/s.vtt", "lang": "en"}], [{"url": "https://cdn.test/a.m4a", "lang": "ja"}]),
+                                   ("Auto", "https://cdn.test/3/master.m3u8", False, {}, [], [])]),
+                ("Backup", True, []),
+                ("Needs resolving", False, [("480p", "", False, {"A": "b"}, [], [])])]
+        ok("videos content: direct, lazy and unresolved servers", brief == want, f"{brief}")
+        lazy_token = servers[1]["token"] if len(servers) > 1 else ""
+        raw_token = servers[2]["videos"][0]["token"] if len(servers) > 2 and servers[2]["videos"] else ""
+    finally:
+        s.close()
+    # tokens are all a later command needs: a fresh interpreter (the module was stopped and started again) answers them
+    s = C.Session(S.runner_bin(), wasm)
+    try:
+        a, e = s.ask("hoster en " + lazy_token)
+        ok("hoster from a token in a fresh instance", a is not None and C.validate_video_list(a) == [] and
+           [(v["title"], v["url"]) for v in json.loads(a)] == [('backup:https://hoster.test/embed/3:data "two":Backup', "https://cdn.test/lazy.mp4")], f"{a!r} {e}")
+        a, e = s.ask("resolve en " + raw_token)
+        ok("resolve from a token in a fresh instance", a is not None and C.validate_resolved(a) == [] and json.loads(a)["url"] == "https://cdn.test/resolved/7.mp4" and
+           json.loads(a)["headers"] == {"A": "b"}, f"{a!r} {e}")
+        a, e = s.ask("hoster en v|garbage")
+        ok("hoster with a bad token answers an error", a is None and e, f"{a!r}")
+        a, e = s.ask("episodes en /nothing")
+        ok("another episode list works too", a is not None and a.startswith("/e/10"), f"{a!r} {e}")
+    finally:
+        s.close()
+    return rows, wasm

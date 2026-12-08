@@ -13,7 +13,7 @@ public final class Main {
             Host.setHttpCalls(0);
             String out;
             try {
-                out = "OK\n" + Runner.INSTANCE.run(cmd);
+                out = "OK\n" + (EntryClass.ANIME ? AnimeRunner.INSTANCE.run(cmd) : Runner.INSTANCE.run(cmd));
             } catch (Throwable t) {
                 StringBuilder sb = new StringBuilder("ERROR ").append(t).append('\n');
                 StackTraceElement[] st = t.getStackTrace();

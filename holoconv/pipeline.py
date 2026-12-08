@@ -114,7 +114,7 @@ def convert_ext(S, ext: Ext, out_repo: Path, keep_build=False):
             rec["jar_from"] = "repository"
         rec["jar_bytes"] = jar.stat().st_size
         t = time.time()
-        info = steps.prepare(S, jar, bdir, log)
+        info = steps.prepare(S, jar, bdir, log, anime=REPOS[ext.repo].kind == "anime")
         timings["prepare"] = round(time.time() - t, 1)
         rec.update(info)
         t = time.time()
@@ -149,6 +149,8 @@ def convert_ext(S, ext: Ext, out_repo: Path, keep_build=False):
             "nsfw": ext.nsfw, "module": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
             "icon": ext.icon, "runtime": RUNTIME, "build": BUILD, "sources": srcs,
         }
+        if REPOS[ext.repo].kind == "anime":
+            rec["entry"]["kind"] = "anime"
         rec["status"] = "ok"
     except StepFailed as e:
         rec["category"], rec["detail"] = e.category, e.detail

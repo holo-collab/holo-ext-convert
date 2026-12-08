@@ -85,6 +85,18 @@ def cmd_contract(S, a):
     return 0 if all(r["ok"] for r in res.values()) else 1
 
 
+def cmd_anime_check(S, a):
+    """The anime chain (list, details, episodes, video list) against an anime module, each answer checked against the
+    agreed format. Stops at the list of video addresses: nothing is downloaded or played."""
+    from . import contract
+    res = contract.anime_run(S.runner_bin(), a.module, a.lang, live=a.live, episode_index=a.episode)
+    for name, r in res.items():
+        print(("PASS " if r["ok"] else "FAIL ") + name + (f"  [{r['note']}]" if r["note"] else ""))
+        for p in r["problems"][:4]:
+            print("     " + p[:300])
+    return 0 if all(r["ok"] for r in res.values()) else 1
+
+
 def cmd_verify_index(S, a):
     import subprocess
     r = subprocess.run([str(S.runner_bin()), "--verify-index", a.index], capture_output=True, text=True)
@@ -126,6 +138,13 @@ def cmd_selftest(S, a):
         for r in rows or [out[-1500:]]:
             print(r)
         return 0 if rows and all(r.startswith("PASS") for r in rows) else 1
+    if a.anime:
+        rows, wasm = selftest.anime(S, log, Path(a.module) if a.module else None)
+        bad = [r for r in rows if not r.startswith("PASS")]
+        for r in rows:
+            print(r)
+        print(f"{len(rows) - len(bad)} passed, {len(bad)} failed ({wasm})")
+        return 1 if bad or not rows else 0
     wasm = Path(a.module) if a.module else None
     rows, wasm = selftest.run(S, log, wasm)
     rows += selftest.contract(S, wasm)
@@ -279,8 +298,15 @@ def main(argv=None):
     sp.add_argument("--query", default="a")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(fn=cmd_contract)
+    sp = sub.add_parser("anime-check", help="run the anime chain (list, details, episodes, video list) against an anime module")
+    sp.add_argument("module")
+    sp.add_argument("--lang", default="en")
+    sp.add_argument("--live", action="store_true", help="use the network (about six calls to the site)")
+    sp.add_argument("--episode", type=int, default=0, help="which episode of the list to ask videos for (0 = the newest)")
+    sp.set_defaults(fn=cmd_anime_check)
     sp = sub.add_parser("selftest", help="build and run the stand-in self-test module (offline)")
     sp.add_argument("--module", help="run an already built self-test module")
+    sp.add_argument("--anime", action="store_true", help="build and run the fake anime extension instead (the anime commands, offline)")
     sp.add_argument("--jvm", action="store_true", help="run the checks on a normal JVM instead (real JDK classes)")
     sp.set_defaults(fn=cmd_selftest)
     sp = sub.add_parser("report", help="rewrite index and reports from the state file")

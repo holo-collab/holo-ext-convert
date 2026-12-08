@@ -5,6 +5,7 @@ Every validator takes the text a module answered (the body after the first OK li
 problems; an empty list means the answer has the agreed shape."""
 import json
 import subprocess
+import time
 from pathlib import Path
 
 FILTER_TYPES = ("header", "separator", "text", "checkbox", "tristate", "select", "sort", "group")
@@ -105,10 +106,11 @@ def validate_setting(r, path="row"):
         elif len(e) != len(vals):
             p.append(f"{path} ({k}): {len(e)} entries but {len(vals)} values")
         else:
-            if k == "list" and isinstance(v, str) and v != "" and v not in vals:
+            # a list the extension fills from the network (entries still empty) can hold a value of its own
+            if k == "list" and isinstance(v, str) and v != "" and vals and v not in vals:
                 p.append(f"{path} (list): value {v!r} is not one of the values")
             if k == "multi" and _strs(v):
-                p += [f"{path} (multi): value {x!r} is not one of the values" for x in v if x not in vals]
+                p += [f"{path} (multi): value {x!r} is not one of the values" for x in v if vals and x not in vals]
     if k in ("group", "info") and v is not None:
         p.append(f"{path} ({k}): value must be null")
     return p
@@ -173,6 +175,125 @@ def validate_setsetting(text):
     return [] if text.strip() == "" else [f"unexpected body: {text[:80]!r}"]
 
 
+# ------------------------------------------------------------------------------ anime (STEP9, "Needed from the converter")
+
+def validate_details(text):
+    """`details`: key<TAB>value lines: title, author, artist, status (0 to 6), genre, thumbnail, description."""
+    want = ["title", "author", "artist", "status", "genre", "thumbnail", "description"]
+    rows = [l.split("\t", 1) for l in text.split("\n") if l]
+    p = []
+    keys = [r[0] for r in rows]
+    for k in want:
+        if k not in keys:
+            p.append(f"line for {k!r} missing")
+    for r in rows:
+        if len(r) != 2:
+            p.append(f"line without a tab: {r[0][:40]!r}")
+        elif r[0] == "status" and not (r[1].isdigit() and 0 <= int(r[1]) <= 6):
+            p.append(f"status is not 0 to 6: {r[1]!r}")
+    return p
+
+
+def validate_episodes(text):
+    """`episodes`: url<TAB>name<TAB>number<TAB>date<TAB>scanlator, newest first."""
+    p = []
+    for i, l in enumerate(x for x in text.split("\n") if x):
+        f = l.split("\t")
+        if len(f) != 5:
+            p.append(f"line {i + 1}: {len(f)} fields, want 5")
+            continue
+        try:
+            float(f[2])
+        except ValueError:
+            p.append(f"line {i + 1}: number is not a decimal: {f[2]!r}")
+        if not f[3].isdigit():
+            p.append(f"line {i + 1}: date is not milliseconds (digits): {f[3]!r}")
+        if not f[0]:
+            p.append(f"line {i + 1}: empty url")
+    return p
+
+
+def validate_video(v, path="video"):
+    if not isinstance(v, dict):
+        return [f"{path}: not an object"]
+    p = []
+    for key, ok, what in (("token", lambda x: isinstance(x, str) and x != "", "a non-empty string"), ("title", lambda x: isinstance(x, str), "a string"),
+                          ("url", lambda x: isinstance(x, str), "a string"), ("preferred", lambda x: isinstance(x, bool), "true or false")):
+        if key not in v:
+            p.append(f"{path}: field {key!r} missing")
+        elif not ok(v[key]):
+            p.append(f"{path}: field {key!r} is not {what}: {v[key]!r}")
+    if isinstance(v.get("url"), str) and v["url"] and not v["url"].startswith(("http://", "https://")):
+        p.append(f"{path}: url is not an http(s) address: {v['url'][:60]!r}")
+    h = v.get("headers", {})
+    if not isinstance(h, dict) or not all(isinstance(a, str) and isinstance(b, str) for a, b in h.items()):
+        p.append(f"{path}: headers must be an object of strings")
+    for key in ("subtitles", "audio"):
+        t = v.get(key, [])
+        if not isinstance(t, list) or not all(isinstance(x, dict) and isinstance(x.get("url"), str) and isinstance(x.get("lang"), str) for x in t):
+            p.append(f"{path}: {key} must be a list of {{url, lang}}")
+    if "token" in v and isinstance(v["token"], str) and v["token"].startswith("s") and v["token"][1:2].isdigit() and "|" in v["token"]:
+        p.append(f"{path}: the token starts with the app's own s<digit>| prefix")
+    return p
+
+
+def _json_line(text):
+    body = text.strip("\n")
+    if "\n" in body:
+        return None, ["the answer is more than one line"]
+    try:
+        return json.loads(body), []
+    except Exception as e:
+        return None, [f"not JSON: {e}"]
+
+
+def validate_videos(text):
+    """`videos`: ONE line, a JSON array of servers {name, token, lazy, videos:[VIDEO]}."""
+    arr, p = _json_line(text)
+    if p:
+        return p
+    if not isinstance(arr, list):
+        return ["not a JSON array"]
+    for i, s in enumerate(arr):
+        if not isinstance(s, dict):
+            p.append(f"servers[{i}]: not an object")
+            continue
+        for key, ok, what in (("name", lambda x: isinstance(x, str), "a string"), ("token", lambda x: isinstance(x, str) and x != "", "a non-empty string"),
+                              ("lazy", lambda x: isinstance(x, bool), "true or false"), ("videos", lambda x: isinstance(x, list), "a list")):
+            if key not in s:
+                p.append(f"servers[{i}]: field {key!r} missing")
+            elif not ok(s[key]):
+                p.append(f"servers[{i}]: field {key!r} is not {what}")
+        if s.get("lazy") is True and s.get("videos"):
+            p.append(f"servers[{i}]: a lazy server must give no videos yet")
+        for j, v in enumerate(s.get("videos") or []):
+            p += validate_video(v, f"servers[{i}].videos[{j}]")
+    return p
+
+
+def validate_video_list(text):
+    """`hoster`: ONE line, a JSON array of VIDEO."""
+    arr, p = _json_line(text)
+    if p:
+        return p
+    if not isinstance(arr, list):
+        return ["not a JSON array"]
+    for j, v in enumerate(arr):
+        p += validate_video(v, f"videos[{j}]")
+    return p
+
+
+def validate_resolved(text):
+    """`resolve`: ONE line, one VIDEO object with the address filled in."""
+    o, p = _json_line(text)
+    if p:
+        return p
+    p = validate_video(o, "video")
+    if isinstance(o, dict) and not o.get("url"):
+        p.append("video: url is still empty after resolve")
+    return p
+
+
 # ---------------------------------------------------------------------------------------------- driver
 
 class Session:
@@ -182,16 +303,26 @@ class Session:
         args = [str(runner), str(module), "--stdin"] + (["--live"] if live else [])
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.timeout = timeout
+        self.live = live
+        self.retries = 0
         self.head = json.loads(self.p.stdout.readline())
         self.log = []
 
     def ask(self, cmd):
-        """Returns (answer text or None, error text or None)."""
+        """Returns (answer text or None, error text or None). With the network on, one "network error" answer (the
+        host's own connection failure, seen now and then on the first call of a process) is asked once more after 3 s;
+        the retry is counted in self.retries."""
         assert "\n" not in cmd
-        self.p.stdin.write(cmd + "\n")
-        self.p.stdin.flush()
-        rec = json.loads(self.p.stdout.readline())
-        self.log.append(rec)
+        for attempt in (0, 1):
+            self.p.stdin.write(cmd + "\n")
+            self.p.stdin.flush()
+            rec = json.loads(self.p.stdout.readline())
+            self.log.append(rec)
+            if attempt == 0 and self.live and rec.get("error") and "network error" in rec["error"] and "offline check" not in rec["error"]:
+                self.retries += 1
+                time.sleep(3)
+                continue
+            break
         return rec.get("answer"), rec.get("error")
 
     def close(self):
@@ -352,4 +483,71 @@ def contract_run(runner, module, lang, live=False, search_query="a"):
             rec("setsetting", errors, f"{len(applied)} applied, {len(refused)} not applied (the extension's own listener may say no): {refused[:5]}")
     finally:
         s.close()
+    if s.retries:
+        res["_retries"] = {"ok": True, "problems": [], "note": f"{s.retries} call(s) repeated once after a network error"}
+    return res
+
+
+def anime_run(runner, module, lang, live=False, episode_index=0):
+    """The anime chain against a module: sources, popular, details, episodes, videos (and hoster / resolve when the
+    answer needs them). Needs the network for everything after `sources`; stops at the list of video addresses.
+    Returns a dict name -> {ok, problems, note}."""
+    s = Session(runner, module, live=live)
+    res = {}
+    info = {}
+
+    def rec(name, problems, note=""):
+        res[name] = {"ok": not problems, "problems": problems, "note": note}
+
+    def ask(cmd, check, name, note=lambda a: ""):
+        a, e = s.ask(cmd)
+        if a is None:
+            rec(name, [f"error: {e}"[:400]])
+            return None
+        pr = check(a)
+        rec(name, pr, note(a) if not pr else "")
+        return a if not pr else None
+    try:
+        a, e = s.ask("version")
+        rec("version", [] if (a or "").strip().isdigit() and int(a) >= 3 else [f"{a!r} {e}"[:200]])
+        a, e = s.ask("sources")
+        pr = validate_sources(a) if a is not None else [f"error: {e}"[:300]]
+        if not pr and not any(len(l.split("\t")) == 7 and l.split("\t")[6] == "anime" for l in a.split("\n") if l):
+            pr.append("no source line has anime as its seventh field")
+        rec("sources", pr, a.split("\n")[0][:120] if a else "")
+        a = ask(f"filters {lang}", validate_filters, "filters")
+        a = ask(f"settings {lang}", validate_settings, "settings")
+        if not live:
+            return res
+        a = ask(f"popular {lang} 1", validate_feed, "popular", lambda a: f"{len(a.splitlines()) - 1} titles")
+        if not a:
+            return res
+        first = a.split("\n")[1].split("\t")
+        info["anime"] = first[0]
+        a = ask(f"details {lang} {first[0]}", validate_details, "details", lambda a: "title " + a.split("\n")[0][6:70])
+        a = ask(f"episodes {lang} {first[0]}", validate_episodes, "episodes", lambda a: f"{len([x for x in a.split(chr(10)) if x])} episodes")
+        if not a:
+            return res
+        eps = [l.split("\t") for l in a.split("\n") if l]
+        ep = eps[min(episode_index, len(eps) - 1)]
+        info["episode"] = ep[0]
+        a = ask(f"videos {lang} {ep[0]}", validate_videos, "videos", lambda a: f"{len(json.loads(a))} servers, {sum(len(x['videos']) for x in json.loads(a))} videos listed")
+        if not a:
+            return res
+        servers = json.loads(a)
+        lazy = [x for x in servers if x["lazy"]]
+        direct = [v for x in servers for v in x["videos"]]
+        if lazy and not direct:
+            b = ask(f"hoster {lang} {lazy[0]['token']}", validate_video_list, "hoster", lambda b: f"{len(json.loads(b))} videos from server {lazy[0]['name']!r}")
+            direct = json.loads(b) if b else []
+        need = [v for v in direct if not v["url"]]
+        if need and not any(v["url"] for v in direct):
+            ask(f"resolve {lang} {need[0]['token']}", validate_resolved, "resolve", lambda c: "resolved one video")
+        elif direct:
+            rec("video_addresses", [] if any(v["url"] for v in direct) else ["no video has an address"],
+                "; ".join(f"{v['title']} {v['url'][:70]}" for v in direct[:3] if v["url"]))
+        info["videos"] = [{"title": v["title"], "url": v["url"][:100]} for v in direct[:5]]
+    finally:
+        s.close()
+    res["_info"] = {"ok": True, "problems": [], "note": json.dumps(info)[:600]}
     return res
