@@ -186,6 +186,18 @@ fun cryptoChecks(c: Checks) {
         ci.updateAAD(unhex(a4))
         expect("tag 12 bytes", c4.substring(0, c4.length - 8), hex(ci.doFinal(unhex(p4))))
     }
+    // PBKDF2: RFC 6070 (SHA-1) and the common SHA-256/SHA-512 cases; expected values from an independent library
+    fun pbkdf2(alg: String, pw: String, salt: String, iter: Int, bytes: Int): String =
+        hex(javax.crypto.SecretKeyFactory.getInstance(alg).generateSecret(javax.crypto.spec.PBEKeySpec(pw.toCharArray(), salt.toByteArray(), iter, bytes * 8)).encoded)
+    c.check("PBKDF2WithHmacSHA1 password c=1 len=20") { expect("pbkdf2", "0c60c80f961f0e71f3a9b524af6012062fe037a6", pbkdf2("PBKDF2WithHmacSHA1", "password", "salt", 1, 20)) }
+    c.check("PBKDF2WithHmacSHA1 password c=2 len=20") { expect("pbkdf2", "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957", pbkdf2("PBKDF2WithHmacSHA1", "password", "salt", 2, 20)) }
+    c.check("PBKDF2WithHmacSHA1 password c=4096 len=20") { expect("pbkdf2", "4b007901b765489abead49d926f721d065a429c1", pbkdf2("PBKDF2WithHmacSHA1", "password", "salt", 4096, 20)) }
+    c.check("PBKDF2WithHmacSHA1 password c=4096 len=25") { expect("pbkdf2", "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038", pbkdf2("PBKDF2WithHmacSHA1", "passwordPASSWORDpassword", "saltSALTsaltSALTsaltSALTsaltSALTsalt", 4096, 25)) }
+    c.check("PBKDF2WithHmacSHA256 password c=1 len=32") { expect("pbkdf2", "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b", pbkdf2("PBKDF2WithHmacSHA256", "password", "salt", 1, 32)) }
+    c.check("PBKDF2WithHmacSHA256 password c=4096 len=32") { expect("pbkdf2", "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a", pbkdf2("PBKDF2WithHmacSHA256", "password", "salt", 4096, 32)) }
+    c.check("PBKDF2WithHmacSHA512 password c=1 len=64") { expect("pbkdf2", "867f70cf1ade02cff3752599a3a53dc4af34c7a669815ae5d513554e1c8cf252c02d470a285a0501bad999bfe943c08f050235d7d68b1da55e63f73b60a57fce", pbkdf2("PBKDF2WithHmacSHA512", "password", "salt", 1, 64)) }
+    c.check("PBKDF2WithHmacSHA512 password c=2 len=100") { expect("pbkdf2", "e1d9c16aa681708a45f5c7c4e215ceb66e011a2e9f0040713f18aefdb866d53cf76cab2868a39b9f7840edce4fef5a82be67335c77a6068e04112754f27ccf4e473e311ad827b68945f4e2dddb204c78e40e2495141e411cd272d020640d673cd34aa29f", pbkdf2("PBKDF2WithHmacSHA512", "password", "salt", 2, 100)) }
+    c.check("PBKDF2 unknown name") { try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacNOPE"); throw AssertionError("no exception") } catch (e: java.security.NoSuchAlgorithmException) {} }
     c.check("SecureRandom gives different bytes") {
         val r = java.security.SecureRandom()
         val a = ByteArray(32); val b = ByteArray(32)

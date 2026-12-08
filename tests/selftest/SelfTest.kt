@@ -27,13 +27,19 @@ class SelfTestSource : HttpSource() {
         if (page == 99) touchHost()
         val out = ArrayList<SManga>()
         val sink = { line: String -> out.add(SManga.create().apply { url = "/"; title = line }); Unit }
-        runAll(sink)
+        // page 1 runs every check; page N+10 runs only check number N (to find which one stops a module)
+        runAll(sink, if (page >= 1000) page else if (page >= 10) page - 10 else -1)   // page 1000+N runs the first N checks
         return MangasPage(out, false)
     }
 }
 
-class Checks(val sink: (String) -> Unit) {
+class Checks(val sink: (String) -> Unit, val only: Int = -1) {
+    var index = 0
     fun check(name: String, body: () -> Unit) {
+        val me = index++
+        if (only in 0..999 && only != me) return
+        if (only >= 1000 && me >= only - 1000) return    // 1000 + N: the first N checks
+        if (only == -2) { sink("$me $name"); return }
         try {
             body()
             sink("PASS $name")
@@ -47,7 +53,8 @@ fun hex(b: ByteArray): String { val sb = StringBuilder(); for (x in b) { sb.appe
 fun unhex(s: String): ByteArray { val t = s.replace(" ", ""); return ByteArray(t.length / 2) { ((Character.digit(t[2 * it], 16) shl 4) or Character.digit(t[2 * it + 1], 16)).toByte() } }
 fun expect(what: String, want: String, got: String) { if (want != got) throw AssertionError("$what: want $want got $got") }
 
-fun runAll(sink: (String) -> Unit) {
-    val c = Checks(sink)
+fun runAll(sink: (String) -> Unit, only: Int = -1) {
+    val c = Checks(sink, only)
     cryptoChecks(c)
+    otherChecks(c)
 }
