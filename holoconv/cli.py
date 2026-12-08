@@ -81,6 +81,19 @@ def cmd_verify_index(S, a):
         return 1
 
 
+def cmd_report(S, a):
+    """Writes index.json, report.json and report.md again from the state file (no conversion)."""
+    out_repo = S.out_dir / a.repo
+    st = State(out_repo)
+    exts = load_exts(S, a.repo, refresh=False)
+    current = {e.pkg: e.version for e in exts}
+    recs = {k: v for k, v in st.records.items() if current.get(k) == v["version"]}
+    report.write_index(out_repo, recs, f"Holo converted extensions ({a.repo})")
+    report.write_reports(out_repo, recs, a.repo, total_listed=len(exts))
+    print(f"{len(recs)} records")
+    return 0
+
+
 def select(S, exts, a, st):
     todo = exts
     if a.pkgs:
@@ -193,6 +206,9 @@ def main(argv=None):
     sp.add_argument("--max-minutes", type=float)
     sp.add_argument("--cached-index", action="store_true")
     sp.set_defaults(fn=cmd_convert_all)
+    sp = sub.add_parser("report", help="rewrite index and reports from the state file")
+    sp.add_argument("repo", choices=list(REPOS))
+    sp.set_defaults(fn=cmd_report)
     sp = sub.add_parser("verify-index", help="read an index.json with the app's own reader")
     sp.add_argument("index")
     sp.set_defaults(fn=cmd_verify_index)

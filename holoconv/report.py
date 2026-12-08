@@ -69,6 +69,46 @@ def missing_ranking(records):
     return rows
 
 
+FAMILIES = [
+    ("android.graphics", "pictures (android.graphics: Bitmap, BitmapFactory, Canvas, Rect, Paint, Typeface)"),
+    ("android.media", "pictures (android.graphics: Bitmap, BitmapFactory, Canvas, Rect, Paint, Typeface)"),
+    ("android.text", "text layout (android.text: Html, StaticLayout, TextPaint)"),
+    ("android.webkit", "web view (WebView, ViewGroup, CookieManager)"),
+    ("android.view", "web view (WebView, ViewGroup, CookieManager)"),
+    ("javax.crypto", "crypto (Cipher, Mac, MessageDigest, key classes)"),
+    ("java.security", "crypto (Cipher, Mac, MessageDigest, key classes)"),
+    ("app.cash.quickjs", "JavaScript engine (QuickJS)"),
+    ("javax.net", "TLS settings (SSLContext)"),
+    ("java.util.concurrent", "thread pools"),
+    ("dalvik", "dynamic class loading"),
+    ("okhttp3", "OkHttp client details"),
+    ("eu.kanade.tachiyomi.animesource", "anime extension API"),
+    ("eu.kanade.tachiyomi.network", "extension network helpers"),
+    ("eu.kanade.tachiyomi.util", "extension helpers"),
+]
+
+
+def family_of(cls):
+    for prefix, name in FAMILIES:
+        if cls.startswith(prefix):
+            return name
+    return "other (" + cls + ")"
+
+
+def family_table(records):
+    """Missing things grouped by area: (area, extensions that need it, extensions blocked by this area only)."""
+    sets = _missing_sets(records)
+    need = Counter()
+    only = Counter()
+    for v in sets.values():
+        fams = {family_of(c) for c in v}
+        for f in fams:
+            need[f] += 1
+        if len(fams) == 1:
+            only[next(iter(fams))] += 1
+    return sorted(((f, n, only[f]) for f, n in need.items()), key=lambda x: (-x[2], -x[1], x[0]))
+
+
 def write_reports(out_repo: Path, records, repo_key, total_listed=None):
     recs = sorted(records.values(), key=lambda r: r["pkg"])
     lines = []
@@ -84,6 +124,8 @@ def write_reports(out_repo: Path, records, repo_key, total_listed=None):
           "## By status", ""] + [f"- {k}: {v}" for k, v in sorted(st.items())] + ["", "## By failure category", ""]
     md += [f"- {k}: {v}" for k, v in cat.most_common()] or ["- none"]
     rank = missing_ranking(recs_dict(recs))
+    md += ["", "## Missing areas", "", "Columns: area, extensions that need it, extensions blocked by this area alone (built, they would no longer be blocked by what TeaVM reported).", ""]
+    md += [f"- {f}: {n}, {o}" for f, n, o in family_table(recs_dict(recs))] or ["- none"]
     md += ["", "## Missing stand-ins, most useful first", "",
            "In the order to build them. Columns: class, extensions that name it, extensions it unlocks as the next one built, unlocked so far.", ""]
     md += [f"- {c}: {n}, {o}, {t}" for c, n, o, t in rank[:25]] or ["- none"]

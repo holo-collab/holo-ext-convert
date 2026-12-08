@@ -6,3 +6,5 @@ REPORT.md
 __pycache__/
 runner/Cargo.toml
 runner/Cargo.lock
+work2/
+out2/
