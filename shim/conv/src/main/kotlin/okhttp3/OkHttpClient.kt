@@ -20,6 +20,17 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
     private val followRedirects = builder.followRedirects
     private val cookieJar: CookieJar = builder.cookieJar
     private val dispatcher: Dispatcher = builder.dispatcher
+    private val dns: Dns = builder.dns
+    private val proxy: java.net.Proxy? = builder.proxy
+    private val proxySelector: java.net.ProxySelector? = builder.proxySelector
+    private val authenticator: Authenticator = builder.authenticator
+    private val followSslRedirects: Boolean = builder.followSslRedirects
+    private val retryOnConnectionFailure: Boolean = builder.retryOnConnectionFailure
+    private val cache: Cache? = builder.cache
+    private val sslSocketFactoryOrNull: javax.net.ssl.SSLSocketFactory? = builder.sslSocketFactory
+    private val x509TrustManagerOrNull: javax.net.ssl.X509TrustManager? = builder.x509TrustManager
+    private val hostnameVerifier: javax.net.ssl.HostnameVerifier = builder.hostnameVerifier
+    private val protocols: List<Protocol> = builder.protocols
 
     constructor() : this(Builder())
 
@@ -28,6 +39,20 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
     fun followRedirects(): Boolean = followRedirects
     fun cookieJar(): CookieJar = cookieJar
     fun dispatcher(): Dispatcher = dispatcher
+
+    // Network settings that only matter to a client that opens connections itself. The module does not:
+    // the app does the connecting, the TLS and the name lookup. These are kept so extensions can set and read them.
+    fun dns(): Dns = dns
+    fun proxy(): java.net.Proxy? = proxy
+    fun proxySelector(): java.net.ProxySelector? = proxySelector
+    fun authenticator(): Authenticator = authenticator
+    fun followSslRedirects(): Boolean = followSslRedirects
+    fun retryOnConnectionFailure(): Boolean = retryOnConnectionFailure
+    fun cache(): Cache? = cache
+    fun protocols(): List<Protocol> = protocols
+    fun sslSocketFactory(): javax.net.ssl.SSLSocketFactory = sslSocketFactoryOrNull ?: javax.net.ssl.SSLContext.getDefault().socketFactory
+    fun x509TrustManager(): javax.net.ssl.X509TrustManager? = x509TrustManagerOrNull ?: TrustedByTheApp
+    fun hostnameVerifier(): javax.net.ssl.HostnameVerifier = hostnameVerifier
     fun connectTimeoutMillis(): Int = 10_000
     fun readTimeoutMillis(): Int = 10_000
     fun writeTimeoutMillis(): Int = 10_000
@@ -43,6 +68,17 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
         internal var followRedirects = true
         internal var cookieJar: CookieJar = CookieJar.NO_COOKIES
         internal var dispatcher: Dispatcher = Dispatcher()
+        internal var dns: Dns = Dns.SYSTEM
+        internal var proxy: java.net.Proxy? = null
+        internal var proxySelector: java.net.ProxySelector? = null
+        internal var authenticator: Authenticator = Authenticator.NONE
+        internal var followSslRedirects = true
+        internal var retryOnConnectionFailure = true
+        internal var cache: Cache? = null
+        internal var sslSocketFactory: javax.net.ssl.SSLSocketFactory? = null
+        internal var x509TrustManager: javax.net.ssl.X509TrustManager? = null
+        internal var hostnameVerifier: javax.net.ssl.HostnameVerifier = AcceptedByTheApp
+        internal var protocols: List<Protocol> = listOf(Protocol.HTTP_2, Protocol.HTTP_1_1)
 
         constructor(client: OkHttpClient) : this() {
             interceptors += client.interceptors()
@@ -50,6 +86,15 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
             followRedirects = client.followRedirects()
             cookieJar = client.cookieJar()
             dispatcher = client.dispatcher()
+            dns = client.dns()
+            proxy = client.proxy()
+            proxySelector = client.proxySelector()
+            authenticator = client.authenticator()
+            followSslRedirects = client.followSslRedirects()
+            retryOnConnectionFailure = client.retryOnConnectionFailure()
+            cache = client.cache()
+            hostnameVerifier = client.hostnameVerifier()
+            protocols = client.protocols()
         }
 
         fun interceptors(): MutableList<Interceptor> = interceptors
@@ -58,25 +103,48 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
         fun addNetworkInterceptor(interceptor: Interceptor) = apply { networkInterceptors += interceptor }
         fun dispatcher(d: Dispatcher) = apply { dispatcher = d }
         fun followRedirects(f: Boolean) = apply { followRedirects = f }
-        fun followSslRedirects(f: Boolean) = apply { }
+        fun followSslRedirects(f: Boolean) = apply { followSslRedirects = f }
         fun cookieJar(j: CookieJar) = apply { cookieJar = j }
-        fun cache(c: Cache?) = apply { }
+        fun cache(c: Cache?) = apply { cache = c }
         fun callTimeout(t: Long, u: TimeUnit) = apply { }
         fun connectTimeout(t: Long, u: TimeUnit) = apply { }
         fun readTimeout(t: Long, u: TimeUnit) = apply { }
         fun writeTimeout(t: Long, u: TimeUnit) = apply { }
-        fun retryOnConnectionFailure(b: Boolean) = apply { }
+        fun retryOnConnectionFailure(b: Boolean) = apply { retryOnConnectionFailure = b }
         fun connectTimeout(d: kotlin.time.Duration) = apply { }
         fun readTimeout(d: kotlin.time.Duration) = apply { }
         fun writeTimeout(d: kotlin.time.Duration) = apply { }
         fun callTimeout(d: kotlin.time.Duration) = apply { }
         fun pingInterval(d: kotlin.time.Duration) = apply { }
         fun pingInterval(t: Long, u: TimeUnit) = apply { }
-        fun authenticator(a: Authenticator) = apply { }
+        fun authenticator(a: Authenticator) = apply { authenticator = a }
+        fun proxyAuthenticator(a: Authenticator) = apply { }
+        // Kept, not used: the app resolves names, connects and does the TLS (see TrustedByTheApp).
+        fun dns(d: Dns) = apply { dns = d }
+        fun proxy(p: java.net.Proxy?) = apply { proxy = p }
+        fun proxySelector(p: java.net.ProxySelector) = apply { proxySelector = p }
+        fun socketFactory(f: javax.net.SocketFactory) = apply { }
+        fun sslSocketFactory(f: javax.net.ssl.SSLSocketFactory, tm: javax.net.ssl.X509TrustManager) = apply { sslSocketFactory = f; x509TrustManager = tm }
+        fun hostnameVerifier(v: javax.net.ssl.HostnameVerifier) = apply { hostnameVerifier = v }
+        fun protocols(p: List<Protocol>) = apply { protocols = p.toList() }
+        fun eventListener(l: EventListener) = apply { }
+        fun eventListenerFactory(f: EventListener.Factory) = apply { }
         fun build(): OkHttpClient = OkHttpClient(this)
     }
 
     companion object
+}
+
+/** The trust manager the app uses for every connection: the module has none of its own. Checks nothing here. */
+internal object TrustedByTheApp : javax.net.ssl.X509TrustManager {
+    override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+    override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+}
+
+/** Host name check of the module's client: not used, the app checks host names when it connects. */
+internal object AcceptedByTheApp : javax.net.ssl.HostnameVerifier {
+    override fun verify(hostname: String, session: javax.net.ssl.SSLSession): Boolean = true
 }
 
 class Dispatcher() {

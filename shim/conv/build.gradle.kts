@@ -30,7 +30,9 @@ val okhttpFiltered = tasks.register<Jar>("okhttpFiltered") {
     archiveFileName.set("okhttp-filtered.jar")
     destinationDirectory.set(layout.buildDirectory.dir("filtered"))
     from(okhttpReal.elements.map { files -> files.map { zipTree(it) } }) {
-        exclude("okhttp3/OkHttpClient*.class", "okhttp3/Dispatcher*.class", "META-INF/**")
+        exclude("okhttp3/OkHttpClient*.class", "okhttp3/Dispatcher*.class", "META-INF/**",
+            // the public suffix list is read from the module's own data, not from the class path (see src/main/java/okhttp3)
+            "okhttp3/internal/publicsuffix/ResourcePublicSuffixList*.class", "okhttp3/internal/publicsuffix/PublicSuffixList_jvmKt.class")
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
