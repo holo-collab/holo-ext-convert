@@ -73,11 +73,14 @@ fn main() {
         std::process::exit(2);
     };
     let mut live = false;
+    let mut net_on = false;
     let mut lang: Option<String> = None;
     let mut cmds: Vec<String> = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--live-popular" => live = true,
+            // real network for the --cmd lines only (no automatic popular call)
+            "--live" => net_on = true,
             "--lang" => lang = args.next(),
             "--cmd" => cmds.extend(args.next()),
             other => {
@@ -91,7 +94,7 @@ fn main() {
         Ok(c) => c,
         Err(e) => return print(json!({"stage": "load", "error": e})),
     };
-    let net: Arc<dyn Net> = if live { Arc::new(Web::new(Duration::from_secs(30))) } else { Arc::new(Offline) };
+    let net: Arc<dyn Net> = if live || net_on { Arc::new(Web::new(Duration::from_secs(30))) } else { Arc::new(Offline) };
     let prefs_file = std::env::temp_dir().join(format!("holo-check-{}.prefs", std::process::id()));
     let setup = Setup {
         name: "check".into(),
