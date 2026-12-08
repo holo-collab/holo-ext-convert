@@ -155,7 +155,7 @@ fn main() {
     for c in cmds {
         let t = Instant::now();
         let r = inst.ask(&c, Duration::from_secs(60));
-        extra.push(json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok().map(|s| s.chars().take(2000).collect::<String>()), "error": r.err()}));
+        extra.push(json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok().map(|s| s.chars().take(400000).collect::<String>()), "error": r.err()}));
     }
     if !extra.is_empty() {
         out["commands"] = json!(extra);

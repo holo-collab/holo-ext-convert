@@ -84,6 +84,18 @@ teavm {
     }
 }
 
+// The stand-in self-test (holo-convert selftest): its checks are a tiny extension, built as a jar of its
+// own so that it goes through the same call-site rewriter as a real extension. Empty in normal builds.
+val selftestSet = sourceSets.create("selftest") {
+    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
+}
+tasks.register<Jar>("selftestJar") {
+    archiveFileName.set("selftest.jar")
+    destinationDirectory.set(file((findProperty("jarOut") as String?) ?: "build/selftest"))
+    from(selftestSet.output)
+}
+
 // Reference run of the same code on a normal JVM (no TeaVM), for comparing results.
 tasks.register<JavaExec>("jvmRun") {
     classpath = sourceSets.main.get().runtimeClasspath

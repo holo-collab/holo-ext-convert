@@ -1,0 +1,53 @@
+package selftest
+
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.online.HttpSource
+
+/** A fake extension: its "popular" answer lists the checks. See holoconv/selftest.py. */
+class SelfTestSource : HttpSource() {
+    override val name = "selftest"
+    override val lang = "en"
+    override val id = 1L
+    override val baseUrl = "https://selftest.invalid"
+
+    // The app's loader wants every host import the module could use to be present; a test module that never
+    // touches the network would otherwise have none of them (found by this test, see REPORT2.md).
+    private fun touchHost() {
+        probe.Host.log("selftest")
+        probe.Host.sleep(0)
+        val prefs = android.app.Application.instance.getSharedPreferences("selftest", 0)
+        prefs.edit().putString("k", "v").apply()
+        prefs.getString("k", null)
+        client.newCall(okhttp3.Request.Builder().url(baseUrl).build()).execute().close()
+    }
+
+    override suspend fun getPopularManga(page: Int): MangasPage {
+        if (page == 99) touchHost()
+        val out = ArrayList<SManga>()
+        val sink = { line: String -> out.add(SManga.create().apply { url = "/"; title = line }); Unit }
+        runAll(sink)
+        return MangasPage(out, false)
+    }
+}
+
+class Checks(val sink: (String) -> Unit) {
+    fun check(name: String, body: () -> Unit) {
+        try {
+            body()
+            sink("PASS $name")
+        } catch (t: Throwable) {
+            sink("FAIL $name: ${t.toString().take(400)}")
+        }
+    }
+}
+
+fun hex(b: ByteArray): String { val sb = StringBuilder(); for (x in b) { sb.append("0123456789abcdef"[(x.toInt() shr 4) and 15]); sb.append("0123456789abcdef"[x.toInt() and 15]) }; return sb.toString() }
+fun unhex(s: String): ByteArray { val t = s.replace(" ", ""); return ByteArray(t.length / 2) { ((Character.digit(t[2 * it], 16) shl 4) or Character.digit(t[2 * it + 1], 16)).toByte() } }
+fun expect(what: String, want: String, got: String) { if (want != got) throw AssertionError("$what: want $want got $got") }
+
+fun runAll(sink: (String) -> Unit) {
+    val c = Checks(sink)
+    cryptoChecks(c)
+}
