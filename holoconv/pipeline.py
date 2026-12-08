@@ -1,4 +1,5 @@
 """Converts one extension: download, (dex -> jar), prepare, TeaVM, clang, load check."""
+import functools
 import hashlib
 import json
 import os
@@ -16,10 +17,12 @@ RUNTIME = 2          # the command set the module answers (the app's engine.rs)
 BUILD = "exnref"     # exception encoding (the app's interpreter runs this one)
 
 
+@functools.lru_cache(maxsize=None)
 def converter_id():
-    """Identifies the converter's own inputs (shims, scripts, glue); output may change when it does."""
+    """Identifies what decides the module's content: the stand-ins and glue (shim/) and the rewriter (tools/).
+    A change here makes --only-changed convert everything again."""
     h = hashlib.sha256()
-    files = [p for d in ("shim", "tools", "holoconv") for p in sorted((ROOT / d).rglob("*"))
+    files = [p for d in ("shim", "tools") for p in sorted((ROOT / d).rglob("*"))
              if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc",)]
     for p in files:
         h.update(str(p.relative_to(ROOT)).encode())
@@ -103,7 +106,7 @@ def convert_ext(S, ext: Ext, out_repo: Path, keep_build=False):
         rec["apk_bytes"] = apk.stat().st_size
         if jar is None:
             t = time.time()
-            jar = bdir / "extension.jar"
+            jar = apk.with_suffix(".jar")     # kept next to the package: small, and the scan reads it
             steps.dex_to_jar(S, apk, jar, log)
             timings["dex2jar"] = round(time.time() - t, 1)
             rec["jar_from"] = "dex2jar"

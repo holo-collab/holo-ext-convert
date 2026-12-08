@@ -10,5 +10,6 @@ publish = false
 # location of the app's crates/ext-wasm folder (from the settings) in place of @APP_CRATE@.
 holo-ext-wasm = { path = "@APP_CRATE@" }
 serde_json = "1"
+sha2 = "0.10"
 
 [workspace]

@@ -71,6 +71,16 @@ def cmd_check_one(S, a):
     return 0 if res.get("stage") == "ok" else 1
 
 
+def cmd_verify_index(S, a):
+    import subprocess
+    r = subprocess.run([str(S.runner_bin()), "--verify-index", a.index], capture_output=True, text=True)
+    print(r.stdout.strip())
+    try:
+        return 0 if json.loads(r.stdout.strip().splitlines()[-1]).get("ok") else 1
+    except Exception:
+        return 1
+
+
 def select(S, exts, a, st):
     todo = exts
     if a.pkgs:
@@ -183,6 +193,9 @@ def main(argv=None):
     sp.add_argument("--max-minutes", type=float)
     sp.add_argument("--cached-index", action="store_true")
     sp.set_defaults(fn=cmd_convert_all)
+    sp = sub.add_parser("verify-index", help="read an index.json with the app's own reader")
+    sp.add_argument("index")
+    sp.set_defaults(fn=cmd_verify_index)
     sp = sub.add_parser("sample", help="print the package names of the sample")
     sp.add_argument("repo", choices=list(REPOS))
     sp.add_argument("--wellknown", default="", help="comma list of package name endings")

@@ -1,0 +1,91 @@
+"""Static scan of an extension jar: which classes it refers to that the converter's runtime does not
+have. Reads the class files' constant pools directly (no tools). Used to describe what an extension
+API (for example the anime one) would need on the module side."""
+import re
+import struct
+import zipfile
+from pathlib import Path
+
+from .settings import ROOT
+
+
+def class_refs(data):
+    """Class names a .class file refers to (constant pool Class entries and descriptor types)."""
+    i = 10
+    n = struct.unpack_from(">H", data, 8)[0]
+    utf = {}
+    classes = []
+    descs = []
+    k = 1
+    while k < n:
+        tag = data[i]
+        if tag == 1:
+            ln = struct.unpack_from(">H", data, i + 1)[0]
+            utf[k] = data[i + 3:i + 3 + ln].decode("utf-8", "replace")
+            i += 3 + ln
+        elif tag in (3, 4):
+            i += 5
+        elif tag in (5, 6):
+            i += 9
+            k += 1
+        elif tag == 7:
+            classes.append(struct.unpack_from(">H", data, i + 1)[0])
+            i += 3
+        elif tag in (8, 16, 19, 20):
+            i += 3
+        elif tag in (9, 10, 11, 12, 17, 18):
+            i += 5
+        elif tag == 15:
+            i += 4
+        else:
+            break
+        k += 1
+    out = set()
+    for c in classes:
+        name = utf.get(c, "")
+        if name.startswith("["):
+            out.update(re.findall(r"L([^;]+);", name))
+        else:
+            out.add(name)
+    for u in utf.values():
+        if u.startswith("(") or u.startswith("L") and u.endswith(";"):
+            out.update(re.findall(r"L([\w/$]+);", u))
+    return out
+
+
+def known_classes(S):
+    """Classes the runtime has: library jars, the shim's own Java and Kotlin classes."""
+    have = set()
+    for jar in (S.tools / "libs-patched").glob("*.jar"):
+        with zipfile.ZipFile(jar) as z:
+            have.update(n[:-6] for n in z.namelist() if n.endswith(".class"))
+    base = ROOT / "shim" / "conv" / "src" / "main"
+    for f in base.rglob("*.java"):
+        have.add(str(f.relative_to(base / "java"))[:-5])
+    for f in base.rglob("*.kt"):
+        txt = f.read_text()
+        pk = re.search(r"^package ([\w.]+)", txt, re.M)
+        if pk:
+            have.add(pk.group(1).replace(".", "/") + "/" + f.stem + "Kt")
+            for m in re.finditer(r"^(?:\w+ )*(?:class|object|interface) (\w+)", txt, re.M):
+                have.add(pk.group(1).replace(".", "/") + "/" + m.group(1))
+    return have
+
+
+def unresolved(S, jar, have=None):
+    """Referenced classes that are neither in the jar, nor in the runtime, nor java.* / kotlin.* basics."""
+    have = have if have is not None else known_classes(S)
+    refs = set()
+    own = set()
+    with zipfile.ZipFile(jar) as z:
+        for n in z.namelist():
+            if n.endswith(".class"):
+                own.add(n[:-6])
+        for n in z.namelist():
+            if n.endswith(".class"):
+                refs |= class_refs(z.read(n))
+    def known(r):
+        return r in own or r in have or r.split("$")[0] in have or r.split("$")[0] in own
+
+    miss = {r for r in refs if not known(r) and not r.startswith(("java/", "kotlin/", "javax/annotation", "org/jetbrains/annotations"))}
+    return sorted(miss)

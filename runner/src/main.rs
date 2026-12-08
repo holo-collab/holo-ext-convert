@@ -22,8 +22,52 @@ impl Net for Offline {
     }
 }
 
+/// holo-check --verify-index <index.json>: reads the list with the app's own reader and checks that
+/// every entry survives it and that its module file next to the list has the size and checksum.
+fn verify_index(path: &str) {
+    use holo_ext_wasm::index;
+    use sha2::{Digest, Sha256};
+    let bytes = std::fs::read(path).unwrap_or_default();
+    let listed = serde_json::from_slice::<serde_json::Value>(&bytes).ok().and_then(|v| v["extensions"].as_array().map(|a| a.len())).unwrap_or(0);
+    let base = PathBuf::from(path).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let mut problems: Vec<String> = Vec::new();
+    let is = index::is_index(&bytes);
+    let entries = match index::parse(&bytes, "http://list.invalid/index.json") {
+        Ok(e) => e,
+        Err(e) => {
+            problems.push(format!("the app's reader refuses the list: {e}"));
+            Vec::new()
+        }
+    };
+    if entries.len() != listed {
+        problems.push(format!("the app's reader kept {} of {} entries", entries.len(), listed));
+    }
+    for e in &entries {
+        let name = e.module.rsplit('/').next().unwrap_or("");
+        match std::fs::read(base.join(name)) {
+            Err(_) => problems.push(format!("{}: module file {name} is missing", e.pkg)),
+            Ok(b) => {
+                let sha: String = Sha256::digest(&b).iter().map(|x| format!("{x:02x}")).collect();
+                if b.len() as u64 != e.size || sha != e.sha256 {
+                    problems.push(format!("{}: size or checksum differs from the list", e.pkg));
+                }
+            }
+        }
+        if e.runtime > index::RUNTIME || e.build != index::BUILD {
+            problems.push(format!("{}: runtime {} / build {} not accepted by the app", e.pkg, e.runtime, e.build));
+        }
+        if e.sources.is_empty() {
+            problems.push(format!("{}: no sources listed", e.pkg));
+        }
+    }
+    print(json!({"is_index": is, "listed": listed, "read_by_app": entries.len(), "problems": problems, "ok": is && problems.is_empty()}));
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
+    if std::env::args().nth(1).as_deref() == Some("--verify-index") {
+        return verify_index(&std::env::args().nth(2).unwrap_or_default());
+    }
     let Some(module) = args.next() else {
         eprintln!("usage: holo-check <module.wasm> [--live-popular] [--lang L] [--cmd \"line\"]...");
         std::process::exit(2);
