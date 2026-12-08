@@ -37,6 +37,8 @@ public final class Compat {
     /** No class path on the device: resources read through URLs are reported missing. */
     public static java.net.URL getResource(ClassLoader cl, String name) { return null; }
 
+    public static java.net.URL getResource(Class<?> c, String name) { return null; }
+
     public static boolean charsetIsSupported(String name) {
         try {
             java.nio.charset.Charset.forName(name);

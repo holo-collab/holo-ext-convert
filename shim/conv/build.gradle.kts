@@ -44,6 +44,7 @@ dependencies {
     libs("org.jetbrains.kotlin:kotlin-stdlib:2.4.10")
     libs("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     libs("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.11.0")
+    libs("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
     libs("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     libs("org.jsoup:jsoup:1.22.2")
     libs("com.google.re2j:re2j:1.8")

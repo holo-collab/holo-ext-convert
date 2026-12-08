@@ -22,25 +22,50 @@ def write_index(out_repo: Path, records, name):
     return entries
 
 
-def missing_ranking(records):
-    """Missing stand-ins ranked by how many extensions need them. Class level: a class counts
-    once per extension even when several of its methods are missing. `only` = extensions where this
-    class is the only thing missing (so adding it alone would unlock them)."""
-    appears = defaultdict(set)
-    only = defaultdict(set)
+def _missing_sets(records):
+    """Per failed extension: the set of missing classes (a missing method or field counts as its class)."""
+    out = {}
     for r in records.values():
         m = r.get("missing")
         if not m:
             continue
         classes = set(m.get("classes", []))
         for x in m.get("methods", []) + m.get("fields", []):
-            classes.add(x.rsplit(".", 1)[0])
-        for c in classes:
-            appears[c].add(r["pkg"])
-        if len(classes) == 1:
-            only[next(iter(classes))].add(r["pkg"])
-    rows = [(c, len(v), len(only.get(c, ()))) for c, v in appears.items()]
-    rows.sort(key=lambda x: (-x[2], -x[1], x[0]))
+            classes.add(x.rsplit(".", 1)[0].split("$")[0])
+        out[r["pkg"]] = {c.split("$")[0] for c in classes}
+    return out
+
+
+def missing_ranking(records):
+    """Missing stand-ins, in the order a person should build them. Class level (a method or field of a
+    class counts as that class). Greedy: each next class is the one that, added to those before it,
+    unlocks the most extensions (an extension is unlocked when every class it misses is built); ties by how many
+    extensions mention the class. Rows: (class, extensions mentioning it, extensions newly unlocked, unlocked so far).
+    This only counts what TeaVM reported: a built stand-in can expose a new missing one behind it."""
+    sets = _missing_sets(records)
+    mention = Counter(c for v in sets.values() for c in v)
+    built = set()
+    left = dict(sets)
+    rows = []
+    total = 0
+    while left and len(rows) < 40:
+        best = None
+        for c in mention:
+            if c in built:
+                continue
+            gain = sum(1 for v in left.values() if v <= built | {c})
+            key = (gain, mention[c])
+            if best is None or key > best[0]:
+                best = (key, c)
+        if best is None:
+            break
+        gain, c = best[0][0], best[1]
+        built.add(c)
+        unlocked = [k for k, v in left.items() if v <= built]
+        for k in unlocked:
+            del left[k]
+        total += len(unlocked)
+        rows.append((c, mention[c], len(unlocked), total))
     return rows
 
 
@@ -60,8 +85,8 @@ def write_reports(out_repo: Path, records, repo_key, total_listed=None):
     md += [f"- {k}: {v}" for k, v in cat.most_common()] or ["- none"]
     rank = missing_ranking(recs_dict(recs))
     md += ["", "## Missing stand-ins, most useful first", "",
-           "Columns: class, extensions that need it, extensions where it is the only thing missing.", ""]
-    md += [f"- {c}: {n}, {o}" for c, n, o in rank[:25]] or ["- none"]
+           "In the order to build them. Columns: class, extensions that name it, extensions it unlocks as the next one built, unlocked so far.", ""]
+    md += [f"- {c}: {n}, {o}, {t}" for c, n, o, t in rank[:25]] or ["- none"]
     (out_repo / "report.md").write_text("\n".join(md) + "\n")
 
 

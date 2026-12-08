@@ -66,6 +66,13 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
         fun readTimeout(t: Long, u: TimeUnit) = apply { }
         fun writeTimeout(t: Long, u: TimeUnit) = apply { }
         fun retryOnConnectionFailure(b: Boolean) = apply { }
+        fun connectTimeout(d: kotlin.time.Duration) = apply { }
+        fun readTimeout(d: kotlin.time.Duration) = apply { }
+        fun writeTimeout(d: kotlin.time.Duration) = apply { }
+        fun callTimeout(d: kotlin.time.Duration) = apply { }
+        fun pingInterval(d: kotlin.time.Duration) = apply { }
+        fun pingInterval(t: Long, u: TimeUnit) = apply { }
+        fun authenticator(a: Authenticator) = apply { }
         fun build(): OkHttpClient = OkHttpClient(this)
     }
 

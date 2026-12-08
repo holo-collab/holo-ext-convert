@@ -46,7 +46,7 @@ def setup(S, log=print):
         shutil.copytree(ROOT / "shim" / "conv", work)
         raw = t / "libs-raw"
         shutil.rmtree(raw, ignore_errors=True)
-        rc, out = gradle(["-PrawLibs=" + str(raw), "exportLibs"], work, 900, logf, S)
+        rc, out = gradle(["-PrawLibs=" + str(raw), "exportLibs"], work, 900, logf, S, online=True)
         if rc != 0:
             raise StepFailed("setup", "could not fetch the library jars: " + out[-400:])
         shutil.rmtree(shared, ignore_errors=True)
