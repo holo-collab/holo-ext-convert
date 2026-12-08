@@ -12,10 +12,25 @@ sed -i 's/^#include <pwd.h>$//; s/^#include <utime.h>$//' file.c
 sed -i 's/struct passwd \*pw = getpwuid(getuid());/const char* homedir = "\/";/; s/teavm_mbToChar16(pw->pw_dir, &length)/teavm_mbToChar16((char*) homedir, \&length)/' file.c
 sed -i 's/^    struct utimbuf newTime;$/    return 0; struct { long actime, modtime; } newTime;/; s/^    return utime(mbName, &newTime) == 0;$//' file.c
 
-"$SDK/bin/clang" --target=wasm32-wasip1 --sysroot="$SDK/share/wasi-sysroot" $OPT \
+FLAGS="--target=wasm32-wasip1 --sysroot=$SDK/share/wasi-sysroot"
+"$SDK/bin/clang" $FLAGS $OPT \
   -std=gnu23 -fwrapv -DHOLO_WASM=1 -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_MMAN \
   -mllvm -wasm-enable-sjlj -mllvm -wasm-use-legacy-eh=false -fwasm-exceptions \
   -Wno-everything -ffile-prefix-map="$SRC"=src -I"$GLUE" \
-  all.c -o "$OUT" \
-  -lsetjmp -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-mman \
-  -Wl,-z,stack-size=1048576 -Wl,--initial-memory=8388608
+  -c all.c -o all.o
+
+# Link. The module's initial memory must hold its static data: start at 8 MiB, and when the linker
+# says it needs more, round that up to the next whole MiB and link again (the compile above is the slow part).
+INIT=8388608
+for try in 1 2 3; do
+  if "$SDK/bin/clang" $FLAGS all.o -o "$OUT" \
+      -lsetjmp -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-mman \
+      -Wl,-z,stack-size=1048576 -Wl,--initial-memory=$INIT 2> link.err; then
+    exit 0
+  fi
+  need=$(sed -n 's/.*initial memory too small, \([0-9]*\) bytes needed.*/\1/p' link.err | head -1)
+  if [ -z "$need" ]; then cat link.err >&2; exit 1; fi
+  INIT=$(( (need / 1048576 + 1) * 1048576 ))
+done
+cat link.err >&2
+exit 1
