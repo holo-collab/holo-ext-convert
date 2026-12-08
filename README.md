@@ -26,6 +26,13 @@ For one extension the steps are:
 6. **check**: load the module with the app's own interpreter crate, offline, and run
    `version` and `sources`. The sources it reports go into the list entry.
 
+Modules answer runtime 3: for manga `version`, `sources` (sixth field: the source has settings), `popular`, `latest`,
+`search <lang> <page>\t<query>\t<filters json>`, `filters`, `settings`, `setsetting`, `details`, `chapters`, `pages`,
+`image`, `cover`; for anime (list entries carry `"kind": "anime"`) `popular`, `latest`, `search`, `filters`, `settings`,
+`setsetting`, `details`, `episodes`, `videos`, `hoster`, `resolve`. The formats are in `holoconv/contract.py`
+(the checkers) and in the app's notes they follow. The command set an extension gets is chosen by which repository it
+comes from (`REPOS[...].kind`).
+
 Each step has a time limit. A failure is put in one category: `download`, `dex2jar`,
 `prepare`, `missing_stand_in` (with the class or method TeaVM could not find),
 `teavm_error`, `clang_error`, `module_load`, `module_trap` (`version` or `sources`
@@ -71,6 +78,9 @@ Time limits (`t_download`, `t_teavm`, `t_clang`, ...) and `min_free_gb` can be s
 ./holo-convert setup                 # once: tools, library jars, dex2jar, the check runner
 ./convert-one <extension>            # name, package or the end of the package; --repo yuzono for anime
 ./check-one <module.wasm>            # version + sources, offline
+./holo-convert contract <module.wasm> --lang en [--live]   # filters, filtered search, settings, setsetting: format checked
+./holo-convert anime-check <module.wasm> --lang en --live  # anime chain: list, details, episodes, video list (no video is fetched)
+./holo-convert selftest [--anime]    # stand-in checks; --anime builds a fake anime extension and runs every anime command
 ./check-one <module.wasm> --live-popular --lang en   # also ONE real popular call (network!)
 ./convert-all keiyoushi --only-changed
 ./holo-convert sample keiyoushi --wellknown sample/keiyoushi-wellknown.txt --even 40

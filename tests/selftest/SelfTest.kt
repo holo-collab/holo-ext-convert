@@ -42,8 +42,12 @@ class SelfTestSource : HttpSource(), eu.kanade.tachiyomi.source.ConfigurableSour
         return MangasPage(rows.map { r -> SManga.create().apply { url = "/"; title = r } }, false)
     }
 
+    // A deep call chain, to see how the runner reports a stack that runs out (page 2000 + N recurses N * 100 deep).
+    private fun deep(n: Int, acc: LongArray): Long = if (n == 0) acc[0] else { val local = LongArray(2); local[0] = acc[0] + n; deep(n - 1, local) + local[1] }
+
     override suspend fun getPopularManga(page: Int): MangasPage {
         if (page == 99) touchHost()
+        if (page in 2000..99999) return MangasPage(listOf(SManga.create().apply { url = "/"; title = "deep " + deep((page - 2000) * 100, LongArray(2)) }), false)
         val out = ArrayList<SManga>()
         val sink = { line: String -> out.add(SManga.create().apply { url = "/"; title = line }); Unit }
         // page 1 runs every check; page N+10 runs only check number N (to find which one stops a module)
