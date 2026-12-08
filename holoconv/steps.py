@@ -132,8 +132,20 @@ def _teavm_result(S, out, rc, cdir, pruned):
         miss = parse_missing(out)
         if miss["classes"] or miss["methods"] or miss["fields"]:
             raise_missing(miss)
-        raise StepFailed("teavm_error", tail(out, 12), out)
+        raise StepFailed("teavm_error", teavm_reason(out), out)
     return cdir / "c", pruned
+
+
+def teavm_reason(out):
+    """The TeaVM or compiler messages of a failed build (not the stack traces or Gradle's own hints)."""
+    keep = []
+    for l in out.splitlines():
+        if l.startswith(("    at ", "caused by", "* ", "> ", "BUILD", "FAILURE", "Note:", "warning:")) or not l.strip():
+            continue
+        if l.startswith(("Try:", "Run with", "Get more help", "Execution failed")):
+            continue
+        keep.append(l.strip()[:240])
+    return " | ".join(keep[:3]) if keep else tail(out, 6)
 
 
 def raise_missing(miss):

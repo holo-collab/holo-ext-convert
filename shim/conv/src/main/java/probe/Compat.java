@@ -39,6 +39,12 @@ public final class Compat {
 
     public static java.net.URL getResource(Class<?> c, String name) { return null; }
 
+    /** Thread.sleep: the host waits (the module has one thread). */
+    public static void sleep(long ms) { Host.sleep(ms); }
+
+    /** Dispatchers.IO and Dispatchers.Default: there are no worker threads, work runs where it is started. */
+    public static kotlinx.coroutines.CoroutineDispatcher ioDispatcher() { return kotlinx.coroutines.Dispatchers.getUnconfined(); }
+
     public static boolean charsetIsSupported(String name) {
         try {
             java.nio.charset.Charset.forName(name);

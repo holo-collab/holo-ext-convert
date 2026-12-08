@@ -5,7 +5,7 @@ import tarfile
 from pathlib import Path
 
 from .settings import ROOT
-from .util import StepFailed, download, run
+from .util import StepFailed, download, run, sha256_file
 
 ASM_URL = "https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.8/asm-9.8.jar"
 WASI_URL = "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz"
@@ -38,22 +38,26 @@ def setup(S, log=print):
     rc, out = run(["javac", "-cp", asm, "-d", pdir, ROOT / "tools" / "Patcher.java"], 120, log=logf)
     if rc != 0:
         raise StepFailed("setup", "Patcher did not compile: " + out[-300:])
-    # libraries shared by every extension (Maven jars, then rewritten once)
+    # libraries shared by every extension (Maven jars, then rewritten once; again when the rewriter changes)
     shared = t / "libs-patched"
-    if not list(shared.glob("*.jar")):
+    raw = t / "libs-raw"
+    stamp = shared / ".patcher-sha256"
+    want = sha256_file(ROOT / "tools" / "Patcher.java")
+    if not list(raw.glob("*.jar")):
         work = S.work_dir / "setup-conv"
         shutil.rmtree(work, ignore_errors=True)
         shutil.copytree(ROOT / "shim" / "conv", work)
-        raw = t / "libs-raw"
         shutil.rmtree(raw, ignore_errors=True)
         rc, out = gradle(["-PrawLibs=" + str(raw), "exportLibs"], work, 900, logf, S, online=True)
+        shutil.rmtree(work, ignore_errors=True)
         if rc != 0:
             raise StepFailed("setup", "could not fetch the library jars: " + out[-400:])
+    if not list(shared.glob("*.jar")) or not stamp.exists() or stamp.read_text() != want:
         shutil.rmtree(shared, ignore_errors=True)
         rc, out = run(["java", "-cp", f"{asm}:{pdir}", "Patcher", raw, shared], 300, log=logf)
         if rc != 0:
             raise StepFailed("setup", "Patcher failed on the libraries: " + out[-300:])
-        shutil.rmtree(work, ignore_errors=True)
+        stamp.write_text(want)
     log(f"library jars: {len(list(shared.glob('*.jar')))}")
     # dex2jar
     d2j = t / "dex2jar"
