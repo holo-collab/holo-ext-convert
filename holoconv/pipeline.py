@@ -115,7 +115,8 @@ def convert_ext(S, ext: Ext, out_repo: Path, keep_build=False):
         timings["prepare"] = round(time.time() - t, 1)
         rec.update(info)
         t = time.time()
-        csrc = steps.teavm(S, bdir, ext.pkg.rsplit(".", 1)[-1], log)
+        csrc, pruned = steps.teavm(S, bdir, ext.pkg.rsplit(".", 1)[-1], log)
+        rec["type_table_rows_dropped"] = pruned
         timings["teavm"] = round(time.time() - t, 1)
         rec["c_bytes"] = sum(p.stat().st_size for p in csrc.rglob("*") if p.is_file())
         t = time.time()

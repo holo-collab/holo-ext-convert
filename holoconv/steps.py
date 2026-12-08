@@ -96,13 +96,36 @@ def parse_missing(text):
 
 def teavm(S, bdir, name, log):
     """TeaVM: extension + shims -> C sources. Returns the C folder."""
-    from .setup import gradle
     cdir = bdir / "c"
     shutil.rmtree(cdir, ignore_errors=True)
-    rc, out = gradle([
+    pruned = 0
+    for attempt in range(4):
+        rc, out = _gradle_generate(S, bdir, name, cdir, log)
+        if rc is None or rc == 0:
+            break
+        lines_ = (bdir / "conv/src/main/kotlin/probe/TypeTable.kt").read_text().split("\n")
+        bad = {int(m.group(1)) for m in re.finditer(r"^e: \S*/TypeTable\.kt:(\d+):", out, re.M)}
+        others = [l for l in out.splitlines() if l.startswith("e: ") and "/TypeTable.kt:" not in l]
+        if not bad or others or not any(lines_[i - 1].startswith('        "') for i in bad if i <= len(lines_)):
+            break
+        # Rows of the type table that name a class the runtime does not have: drop them and try again.
+        f = bdir / "conv/src/main/kotlin/probe/TypeTable.kt"
+        lines = f.read_text().split("\n")
+        keep = [l for i, l in enumerate(lines, 1) if not (i in bad and l.startswith('        "'))]
+        pruned += len(lines) - len(keep)
+        f.write_text("\n".join(keep))
+    return _teavm_result(S, out, rc, cdir, pruned)
+
+
+def _gradle_generate(S, bdir, name, cdir, log):
+    from .setup import gradle
+    return gradle([
         "-PusePatched", f"-PextName={name}", "-PmaxHeap=32",
         f"-PsharedLibs={S.tools / 'libs-patched'}", f"-PextLibs={bdir / 'jar-patched'}", f"-PcOut={cdir}",
         "generateC"], bdir / "conv", S.t_teavm, log, S)
+
+
+def _teavm_result(S, out, rc, cdir, pruned):
     if rc is None:
         raise StepFailed("timeout", f"TeaVM took more than {S.t_teavm} s")
     if rc != 0 or not (cdir / "c" / "all.c").exists():
@@ -110,7 +133,7 @@ def teavm(S, bdir, name, log):
         if miss["classes"] or miss["methods"] or miss["fields"]:
             raise_missing(miss)
         raise StepFailed("teavm_error", tail(out, 12), out)
-    return cdir / "c"
+    return cdir / "c", pruned
 
 
 def raise_missing(miss):
