@@ -89,6 +89,38 @@ def cmd_scan(S, a):
     return 0
 
 
+def cmd_scan_all(S, a):
+    """Downloads every jar of a repository (cached) and scans them all: no building."""
+    from . import scanall
+    exts = load_exts(S, a.repo, refresh=not a.cached_index)
+    out_repo = S.out_dir / a.repo
+    out_repo.mkdir(parents=True, exist_ok=True)
+    doc = scanall.scan_all(S, exts, S.work_dir / "jars" / a.repo, out_repo / "scan-all.json", workers=min(a.workers, 4))
+    text = scanall.summary(doc)
+    (out_repo / "scan-all.md").write_text(text)
+    print(text)
+    return 0
+
+
+def cmd_selftest(S, a):
+    """Builds the self-test module (the stand-ins, checked against standard test vectors) and runs it offline."""
+    from . import selftest
+    log = S.work_dir / "logs" / "selftest.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if a.jvm:
+        rows, out = selftest.jvm(S, log)
+        for r in rows or [out[-1500:]]:
+            print(r)
+        return 0 if rows and all(r.startswith("PASS") for r in rows) else 1
+    wasm = Path(a.module) if a.module else None
+    rows, wasm = selftest.run(S, log, wasm)
+    bad = [r for r in rows if not r.startswith("PASS")]
+    for r in rows:
+        print(r)
+    print(f"{len(rows) - len(bad)} passed, {len(bad)} failed ({wasm})")
+    return 1 if bad or not rows else 0
+
+
 def cmd_report(S, a):
     """Writes index.json, report.json and report.md again from the state file (no conversion)."""
     out_repo = S.out_dir / a.repo
@@ -217,6 +249,15 @@ def main(argv=None):
     sp = sub.add_parser("scan", help="static estimate: classes a jar needs that the runtime lacks")
     sp.add_argument("jar")
     sp.set_defaults(fn=cmd_scan)
+    sp = sub.add_parser("scan-all", help="download all jars (cached, 4 at a time at most) and scan them; no building")
+    sp.add_argument("repo", choices=list(REPOS))
+    sp.add_argument("--workers", type=int, default=4)
+    sp.add_argument("--cached-index", action="store_true")
+    sp.set_defaults(fn=cmd_scan_all)
+    sp = sub.add_parser("selftest", help="build and run the stand-in self-test module (offline)")
+    sp.add_argument("--module", help="run an already built self-test module")
+    sp.add_argument("--jvm", action="store_true", help="run the checks on a normal JVM instead (real JDK classes)")
+    sp.set_defaults(fn=cmd_selftest)
     sp = sub.add_parser("report", help="rewrite index and reports from the state file")
     sp.add_argument("repo", choices=list(REPOS))
     sp.set_defaults(fn=cmd_report)

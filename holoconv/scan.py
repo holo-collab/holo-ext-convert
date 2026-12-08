@@ -53,15 +53,41 @@ def class_refs(data):
     return out
 
 
-def known_classes(S):
-    """Classes the runtime has: library jars, the shim's own Java and Kotlin classes."""
+# JDK packages TeaVM runs although its class library lists them under another name (checked: converted
+# extensions use them).
+JDK_OK_PREFIXES = ("java/time/", "java/lang/invoke/")
+
+
+def teavm_jdk_classes():
+    """JDK classes TeaVM's class library implements (its T-prefixed classes under org/teavm/classlib)."""
+    import glob
     have = set()
+    for jar in glob.glob(str(Path.home() / ".gradle/caches/modules-2/files-2.1/org.teavm/teavm-classlib/*/*/teavm-classlib-*.jar")):
+        if jar.endswith("-sources.jar"):
+            continue
+        with zipfile.ZipFile(jar) as z:
+            for n in z.namelist():
+                if n.startswith("org/teavm/classlib/") and n.endswith(".class"):
+                    d, f = n[len("org/teavm/classlib/"):].rsplit("/", 1)
+                    if f.startswith("T") and d.split("/")[0] in ("java", "javax"):
+                        have.add(d + "/" + f[1:-6])
+    return have
+
+
+def known_classes(S):
+    """Classes the runtime has: library jars, the shim's own Java and Kotlin classes, TeaVM's JDK classes."""
+    have = teavm_jdk_classes()
     for jar in (S.tools / "libs-patched").glob("*.jar"):
         with zipfile.ZipFile(jar) as z:
             have.update(n[:-6] for n in z.namelist() if n.endswith(".class"))
     base = ROOT / "shim" / "conv" / "src" / "main"
     for f in base.rglob("*.java"):
-        have.add(str(f.relative_to(base / "java"))[:-5])
+        rel = str(f.relative_to(base / "java"))[:-5]
+        have.add(rel)
+        if rel.startswith("org/teavm/classlib/"):      # a stand-in written in TeaVM's naming (T + JDK name)
+            d, _, n = rel[len("org/teavm/classlib/"):].rpartition("/")
+            if n.startswith("T"):
+                have.add(d + "/" + n[1:])
     for f in base.rglob("*.kt"):
         txt = f.read_text()
         pk = re.search(r"^package ([\w.]+)", txt, re.M)
@@ -90,5 +116,6 @@ def unresolved(S, jar, have=None):
     def known(r):
         return r in own or r in have or r.split("$")[0] in have or r.split("$")[0] in own
 
-    miss = {r for r in refs if not known(r) and not r.startswith(("java/", "kotlin/", "javax/annotation", "org/jetbrains/annotations"))}
+    miss = {r.split("$")[0] for r in refs if not known(r) and not r.startswith(
+        ("kotlin/", "javax/annotation", "org/jetbrains/annotations") + JDK_OK_PREFIXES)}
     return sorted(miss)
