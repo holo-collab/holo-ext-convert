@@ -44,6 +44,12 @@ public class Uri {
         return new Uri(sch, auth, rest, q, frag);
     }
 
+    /** file:// address of a file: the path with everything but letters, digits, "/" and "-_.!~*'()" encoded. */
+    public static Uri fromFile(java.io.File file) {
+        String path = file.getAbsolutePath();
+        return new Uri("file", "", encode(path, "/"), null, null);
+    }
+
     /** Percent-encodes everything except letters, digits and "-_.!~*'()" (as Android's Uri.encode). */
     public static String encode(String s) { return encode(s, null); }
     public static String encode(String s, String allow) {

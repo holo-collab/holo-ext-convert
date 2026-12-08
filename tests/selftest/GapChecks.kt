@@ -72,6 +72,11 @@ fun gapChecks(c: Checks) {
         expect("relative path", "/just/a/path", r.path ?: ""); expect("relative has no host", "null", r.host ?: "null"); expect("relative flag", "true", r.isRelative.toString())
         expect("equals", "true", (Uri.parse("https://a.b/c") == Uri.parse("https://a.b/c")).toString())
     }
+    // kickassanime (anime): Uri.fromFile
+    c.check("Uri.fromFile gives a file:// address with the path encoded") {
+        expect("url", "file:///a/b%20c.txt", Uri.fromFile(java.io.File("/a/b c.txt")).toString())
+    }
+    // kickassanime, animebalkan (anime): kotlin.Result functions named the dex way (constructor_impl) by D8 and dex2jar: see tests/patcher
     // kensscan: Unicode property classes in a regular expression (the module trapped when it started)
     c.check("regex [^\\p{L}\\p{N}]+ (letters and digits by Unicode property)") {
         expect("replace", "a b 1 \u00e9", Regex("[^\\p{L}\\p{N}]+").replace("a-b 1_\u00e9", " "))

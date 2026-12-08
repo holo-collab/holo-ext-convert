@@ -118,6 +118,13 @@ public class Patcher {
                             rewritten++;
                             changed[0] = true;
                         }
+                        // Same rename for the functions of kotlin.Result and the other inline classes of the Kotlin library
+                        // (constructor-impl, box-impl, exceptionOrNull-impl ...): dex names have "_impl".
+                        if (owner.startsWith("kotlin/") && mname.endsWith("_impl")) {
+                            mname = mname.substring(0, mname.length() - 5) + "-impl";
+                            rewritten++;
+                            changed[0] = true;
+                        }
                         String[] to = REDIRECT.get(owner + "." + mname + mdesc);
                         if (to == null && op == Opcodes.INVOKEVIRTUAL && mname.equals("setContextClassLoader")) {
                             // Thread subclasses (kotlinx's scheduler Worker) call it on themselves.

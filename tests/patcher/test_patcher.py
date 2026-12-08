@@ -31,8 +31,13 @@ class Rewrite(unittest.TestCase):
         (base / "src/okhttp3/CacheControl.java").write_text(
             "package okhttp3; public class CacheControl { public static class Builder { public Builder maxAge_LRDsOJo(long d) { return this; } "
             "public Builder keepMe_other(long d) { return this; } } }")
+        (base / "src/kotlin").mkdir(parents=True)
+        (base / "src/kotlin/Result.java").write_text(
+            "package kotlin; public class Result { public static Object constructor_impl(Object o) { return o; } "
+            "public static Result box_impl(Object o) { return null; } public static boolean other_impl_not(Object o) { return true; } }")
         (base / "src/x/Caller.java").write_text(
             "package x; public class Caller { public Object go() { okhttp3.CacheControl.Builder b = new okhttp3.CacheControl.Builder(); "
+            "kotlin.Result.constructor_impl(b); kotlin.Result.box_impl(b); kotlin.Result.other_impl_not(b); "
             "return b.maxAge_LRDsOJo(5).keepMe_other(1); } }")
         (base / "classes").mkdir()
         subprocess.run(["javac", "-d", str(base / "classes")] + [str(p) for p in (base / "src").rglob("*.java")], check=True)
@@ -45,6 +50,10 @@ class Rewrite(unittest.TestCase):
         self.assertIn("maxAge-LRDsOJo", p)
         self.assertNotIn("maxAge_LRDsOJo", p)
         self.assertIn("keepMe_other", p)           # other names with an underscore are left alone
+        self.assertIn("kotlin/Result.\"constructor-impl\"", p)     # the same dex rename for kotlin.Result's functions
+        self.assertIn("kotlin/Result.\"box-impl\"", p)
+        self.assertNotIn("constructor_impl", p)
+        self.assertIn("other_impl_not", p)
         shutil.rmtree(base, ignore_errors=True)
 
 
