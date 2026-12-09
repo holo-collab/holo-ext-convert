@@ -64,7 +64,7 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
 
     override suspend fun getPopularAnime(page: Int): AnimesPage {
         if (page == 99) touchHost()
-        if (page in 93..97) return gapRows(page)
+        if (page in 92..97) return gapRows(page)
         return popular(page)
     }
 
@@ -80,6 +80,26 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
                 s.close()
                 rows.add("closed=${s.isClosed}")
                 rows.add("socket closed=${java.net.Socket().isClosed}")
+            }
+            92 -> {
+                val f = java.util.concurrent.FutureTask<String> { "task done" }
+                rows.add("future ${f.isDone}")
+                f.run()
+                rows.add("future ${f.isDone} ${f.get()}")
+                val bad = java.util.concurrent.FutureTask<String> { throw IllegalStateException("inside") }
+                bad.run()
+                try { bad.get() } catch (e: java.util.concurrent.ExecutionException) { rows.add("future failed: ${e.cause?.message}") }
+                rows.add("ssl ${(javax.net.ssl.SSLHandshakeException("x") as java.io.IOException).message}")
+                val lock = java.util.concurrent.locks.StampedLock()
+                val stamp = lock.tryOptimisticRead()
+                rows.add("stamped ${lock.validate(stamp)}")
+                rows.add("curve ${java.security.spec.ECGenParameterSpec("secp256r1").name}")
+                rows.add("perm ${java.security.AllPermission().name}")
+                rows.add("names ${javax.lang.model.SourceVersion.isKeyword("class")} ${javax.lang.model.SourceVersion.isIdentifier("a1")} ${javax.lang.model.SourceVersion.isName("a.b")}")
+                try { java.net.URL("https://a.invalid/x").openStream().close(); rows.add("no error") } catch (e: java.io.IOException) { rows.add("openStream: IOException") }
+                val q = java.util.concurrent.ConcurrentLinkedQueue<String>(); q.add("a"); q.add("b")
+                val ks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>(); ks.add("k"); ks.add("k")
+                rows.add("queue ${q.poll()} ${q.size} keyset ${ks.size}")
             }
             93 -> {
                 // key pairs and thread groups (script engines on a big stack), then the web view

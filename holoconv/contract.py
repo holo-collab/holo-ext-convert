@@ -213,6 +213,17 @@ def validate_episodes(text):
     return p
 
 
+def host_call_needed(error):
+    """Names the host call an extension asked for that the app does not offer yet (the stand-ins say so in their error text)."""
+    if not error:
+        return None
+    if "js_eval is not available" in error:
+        return "js_eval"
+    if "web view is not available" in error:
+        return "webview"
+    return None
+
+
 def validate_pages(text):
     """`pages`: index<TAB>url<TAB>image_url lines (at least one)."""
     lines = [l for l in text.split("\n") if l]
@@ -592,7 +603,10 @@ def anime_run(runner, module, lang, live=False, episode_index=0):
     def ask(cmd, check, name, note=lambda a: ""):
         a, e = s.ask(cmd)
         if a is None:
-            rec(name, [f"error: {e}"[:400]])
+            need = host_call_needed(e)
+            rec(name, [f"NEEDS host call {need}: {e}"[:400] if need else f"error: {e}"[:400]])
+            if need:
+                info.setdefault("needs", []).append(need)
             return None
         pr = check(a)
         rec(name, pr, note(a) if not pr else "")

@@ -37,6 +37,7 @@ public class Patcher {
         r("java/lang/ClassLoader", "getResources", "(Ljava/lang/String;)Ljava/util/Enumeration;", "getResources", "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/util/Enumeration;");
         r("java/lang/ClassLoader", "getResource", "(Ljava/lang/String;)Ljava/net/URL;", "getResource", "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/net/URL;");
         r("java/nio/charset/Charset", "isSupported", "(Ljava/lang/String;)Z", "charsetIsSupported", "(Ljava/lang/String;)Z");
+        r("java/net/URL", "openStream", "()Ljava/io/InputStream;", "urlOpenStream", "(Ljava/net/URL;)Ljava/io/InputStream;");
         r("java/net/URL", "openConnection", "()Ljava/net/URLConnection;", "openConnection", "(Ljava/net/URL;)Ljava/net/URLConnection;");
         r("java/lang/Thread", "sleep", "(J)V", "sleep", "(J)V");
         r("java/util/concurrent/ConcurrentHashMap", "newKeySet", "()Ljava/util/HashSet;", "newKeySet", "()Ljava/util/HashSet;");
@@ -72,6 +73,7 @@ public class Patcher {
         CLASS_MAP.put("java/security/SecureRandom", "probe/holo/java/security/SecureRandom");
         // No thread groups in a module; a plain class so that code which makes one still loads.
         CLASS_MAP.put("java/util/concurrent/ConcurrentHashMap$KeySetView", "java/util/HashSet");
+        CLASS_MAP.put("javax/lang/model/SourceVersion", "probe/holo/javax/lang/model/SourceVersion");
         CLASS_MAP.put("java/lang/ThreadGroup", "probe/holo/java/lang/ThreadGroup");
         // Key pairs: names only (generating one fails with a clear text).
         CLASS_MAP.put("java/security/KeyPair", "probe/holo/java/security/KeyPair");

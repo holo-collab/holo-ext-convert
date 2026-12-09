@@ -100,6 +100,8 @@ public final class Compat {
         throw new java.io.IOException("URL connections are not available in the module: " + url);
     }
 
+    public static java.io.InputStream urlOpenStream(java.net.URL url) throws java.io.IOException { return probe.UrlFetchKt.fetchUrl(url); }
+
     public static int availableProcessors(Runtime r) { return 1; }
 
     public static java.lang.reflect.Type getGenericSuperclass(Class<?> c) { return null; }

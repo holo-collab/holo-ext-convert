@@ -147,6 +147,12 @@ class Anime(unittest.TestCase):
         self.assertTrue(c.validate_resolved(line(empty)))
         self.assertEqual(c.validate_video_list(line([empty])), [])      # an unresolved video is fine in a list
 
+    def test_needed_host_calls_are_named(self):
+        self.assertEqual(c.host_call_needed("js_eval is not available: the app does not run scripts for modules yet"), "js_eval")
+        self.assertEqual(c.host_call_needed("web view is not available: the app does not provide one for modules yet"), "webview")
+        self.assertIsNone(c.host_call_needed("HTTP error 403"))
+        self.assertIsNone(c.host_call_needed(None))
+
     def test_pages(self):
         self.assertEqual(c.validate_pages("0\t/p/1\thttps://x/1.jpg\n1\t/p/1\t\n"), [])
         self.assertTrue(c.validate_pages(""))
