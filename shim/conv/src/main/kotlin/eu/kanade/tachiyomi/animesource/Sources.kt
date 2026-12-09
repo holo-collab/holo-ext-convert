@@ -37,3 +37,6 @@ interface ConfigurableAnimeSource : AnimeSource {
 
     fun setupPreferenceScreen(screen: androidx.preference.PreferenceScreen)
 }
+
+/** Marks a source whose requests do not count against a rate limit (the app ignores it). */
+interface UnmeteredSource

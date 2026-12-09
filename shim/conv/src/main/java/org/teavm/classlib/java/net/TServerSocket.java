@@ -8,6 +8,8 @@ public class TServerSocket implements java.io.Closeable {
 
     public TServerSocket() throws java.io.IOException {}
     public TServerSocket(int port) throws java.io.IOException { throw new java.io.IOException("a module cannot listen on a port"); }
+    public TServerSocket(int port, int backlog) throws java.io.IOException { this(port); }
+    public TServerSocket(int port, int backlog, java.net.InetAddress bindAddr) throws java.io.IOException { this(port); }
 
     public void bind(java.net.SocketAddress endpoint) throws java.io.IOException { throw new java.io.IOException("a module cannot listen on a port"); }
     public void bind(java.net.SocketAddress endpoint, int backlog) throws java.io.IOException { bind(endpoint); }

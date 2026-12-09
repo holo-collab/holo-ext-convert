@@ -97,6 +97,10 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
                 rows.add("perm ${java.security.AllPermission().name}")
                 rows.add("names ${javax.lang.model.SourceVersion.isKeyword("class")} ${javax.lang.model.SourceVersion.isIdentifier("a1")} ${javax.lang.model.SourceVersion.isName("a.b")} ${javax.lang.model.SourceVersion.latestSupported().compareTo(javax.lang.model.SourceVersion.RELEASE_9) >= 0}")
                 try { java.net.URL("https://a.invalid/x").openStream().close(); rows.add("no error") } catch (e: java.io.IOException) { rows.add("openStream: IOException") }
+                try { java.net.ServerSocket(0, 50).close(); rows.add("no error") } catch (e: java.io.IOException) { rows.add("server ctor: IOException") }
+                val resp = android.webkit.WebResourceResponse("text/plain", "utf-8", 404, "Not Found", mapOf("A" to "b"), java.io.ByteArrayInputStream(ByteArray(0)))
+                rows.add("response ${resp.statusCode} ${resp.reasonPhrase} ${resp.responseHeaders["A"]} ${resp.mimeType}")
+                rows.add("ua ${android.webkit.WebSettings.getDefaultUserAgent(null).startsWith("Mozilla")}")
                 val q = java.util.concurrent.ConcurrentLinkedQueue<String>(); q.add("a"); q.add("b")
                 val ks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>(); ks.add("k"); ks.add("k")
                 rows.add("queue ${q.poll()} ${q.size} keyset ${ks.size}")

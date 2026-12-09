@@ -16,6 +16,7 @@ public class CookieManager {
 
     private CookieManager() {}
 
+    public void setAcceptThirdPartyCookies(WebView view, boolean accept) {}
     public static CookieManager getInstance() { return INSTANCE; }
 
     public synchronized void setAcceptCookie(boolean accept) { this.accept = accept; }

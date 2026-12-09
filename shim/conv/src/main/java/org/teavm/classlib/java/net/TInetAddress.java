@@ -25,6 +25,8 @@ public class TInetAddress implements java.io.Serializable {
     public boolean isLoopbackAddress() { return host.equals("localhost") || host.equals("::1") || host.startsWith("127."); }
     public boolean isAnyLocalAddress() { return host.equals("0.0.0.0") || host.equals("::"); }
     public boolean isLinkLocalAddress() { return host.startsWith("169.254.") || host.toLowerCase().startsWith("fe80:"); }
+    public boolean isMulticastAddress() { return host.startsWith("224.") || host.startsWith("239.") || host.toLowerCase().startsWith("ff"); }
+    public boolean isSiteLocalAddress() { return host.startsWith("10.") || host.startsWith("192.168.") || (host.startsWith("172.") && host.length() > 6 && host.charAt(6) == '.' && host.charAt(4) >= '1' && host.charAt(4) <= '3'); }
     public String getHostName() { return host; }
     public String getHostAddress() { return host; }
     public byte[] getAddress() { return addr.clone(); }

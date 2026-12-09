@@ -5,6 +5,7 @@ public class WebSettings {
     private String userAgent = "";
     private boolean javaScript;
 
+    public static String getDefaultUserAgent(android.content.Context context) { return eu.kanade.tachiyomi.network.NetworkHelper.Companion.getInstance().defaultUserAgentProvider(); }
     public void setJavaScriptEnabled(boolean on) { javaScript = on; }
     public boolean getJavaScriptEnabled() { return javaScript; }
     public void setDomStorageEnabled(boolean on) {}
