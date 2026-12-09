@@ -46,6 +46,8 @@ public class Patcher {
         r("java/lang/Thread", "join", "()V", "threadJoin", "(Ljava/lang/Thread;)V");
         r("java/lang/Thread", "join", "(J)V", "threadJoin", "(Ljava/lang/Thread;J)V");
         r("java/lang/Thread", "interrupt", "()V", "threadInterrupt", "(Ljava/lang/Thread;)V");
+        r("java/lang/SecurityManager", "getSecurityContext", "()Ljava/lang/Object;", "getSecurityContext", "(Ljava/lang/SecurityManager;)Ljava/lang/Object;");
+        r("java/security/AccessControlContext", "checkPermission", "(Ljava/security/Permission;)V", "accessCheck", "(Ljava/security/AccessControlContext;Ljava/security/Permission;)V");
         r("java/util/UUID", "nameUUIDFromBytes", "([B)Ljava/util/UUID;", "nameUuidFromBytes", "([B)Ljava/util/UUID;");
         r("kotlinx/coroutines/Dispatchers", "getIO", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");

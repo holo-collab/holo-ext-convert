@@ -141,4 +141,8 @@ public final class Compat {
     public static void threadJoin(Thread t) {}
     public static void threadJoin(Thread t, long ms) {}
     public static void threadInterrupt(Thread t) {}
+
+    /** No security manager in a module: the security context is nothing and every permission check passes. */
+    public static Object getSecurityContext(SecurityManager m) { return null; }
+    public static void accessCheck(java.security.AccessControlContext c, java.security.Permission p) {}
 }

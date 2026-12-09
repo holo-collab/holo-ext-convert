@@ -257,7 +257,7 @@ def anime(S, log, wasm=None):
         ok("local server names (ServerSocket, Socket) load and refuse to listen", got == ["closed=false", "bind refused: a module cannot listen on a port", "closed=true", "socket closed=false"], f"{got} {err}")
         got, err = rows_of(92)
         ok("futures, SSL exception names, stamped lock, curve and permission names, source version, URL.openStream through the client, queues",
-           got == ["future false", "future true task done", "future failed: inside", "ssl x", "stamped true", "curve secp256r1", "perm <all permissions>", "names true true true",
+           got == ["future false", "future true task done", "future failed: inside", "ssl x", "stamped true", "curve secp256r1", "perm <all permissions>", "names true true true true",
                    "openStream: IOException", "queue a 1 keyset 1"], f"{got} {err}")
         got, err = rows_of(93)
         ok("key pairs refuse; a thread with a group runs; web view: refuses without the app, with a test double the page's requests reach the client",

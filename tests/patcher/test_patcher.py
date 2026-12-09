@@ -49,6 +49,8 @@ class Rewrite(unittest.TestCase):
             "kotlin.time.Duration.minus_LRDsOJo(1, 2); kotlin.time.Duration.plus_with_underscores(1, 2); kotlin.time.Duration.equals_impl0(1, 2); new kotlin.time.Duration.Companion().getZERO_UwyO8pc(); "
             "kotlinx.coroutines.DelayKt.delay_VtjQ1oo(1, null); kotlinx.coroutines.DelayKt.keep_it_here(1); kotlinx.coroutines.DelayKt.getASSERTIONS_ENABLED(); "
             "java.util.UUID.nameUUIDFromBytes(new byte[0]); "
+            "System.getSecurityManager().getSecurityContext(); "
+            "java.security.AccessController.getContext().checkPermission(null); "
             "Thread th = new Thread(new ThreadGroup(\"A\"), () -> {}, \"t\", 8388608L); th.start(); try { th.join(); } catch (Exception e) {} th.interrupt(); "
             "return b.maxAge_LRDsOJo(5).keepMe_other(1); } }")
         (base / "classes").mkdir()
@@ -74,6 +76,8 @@ class Rewrite(unittest.TestCase):
         self.assertIn("probe/Compat.nameUuidFromBytes", p)                   # the UUID of a name goes to the stand-in
         self.assertIn("java/lang/Thread.\"<init>\":(Ljava/lang/Runnable;Ljava/lang/String;)V", p)   # a thread with a group and a stack size
         self.assertIn("class probe/holo/java/lang/ThreadGroup", p)
+        self.assertIn("probe/Compat.getSecurityContext", p)               # no security manager in a module
+        self.assertIn("probe/Compat.accessCheck", p)
         self.assertIn("probe/Compat.threadStart", p)                       # start, join and interrupt of a thread: one thread only
         self.assertIn("probe/Compat.threadJoin", p)
         self.assertIn("\"equals-impl0\"", p)                              # the "-impl0" form (equals of an inline class)

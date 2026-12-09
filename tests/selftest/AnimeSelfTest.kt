@@ -95,7 +95,7 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
                 rows.add("stamped ${lock.validate(stamp)}")
                 rows.add("curve ${java.security.spec.ECGenParameterSpec("secp256r1").name}")
                 rows.add("perm ${java.security.AllPermission().name}")
-                rows.add("names ${javax.lang.model.SourceVersion.isKeyword("class")} ${javax.lang.model.SourceVersion.isIdentifier("a1")} ${javax.lang.model.SourceVersion.isName("a.b")}")
+                rows.add("names ${javax.lang.model.SourceVersion.isKeyword("class")} ${javax.lang.model.SourceVersion.isIdentifier("a1")} ${javax.lang.model.SourceVersion.isName("a.b")} ${javax.lang.model.SourceVersion.latestSupported().compareTo(javax.lang.model.SourceVersion.RELEASE_9) >= 0}")
                 try { java.net.URL("https://a.invalid/x").openStream().close(); rows.add("no error") } catch (e: java.io.IOException) { rows.add("openStream: IOException") }
                 val q = java.util.concurrent.ConcurrentLinkedQueue<String>(); q.add("a"); q.add("b")
                 val ks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>(); ks.add("k"); ks.add("k")
