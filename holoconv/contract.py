@@ -213,6 +213,23 @@ def validate_episodes(text):
     return p
 
 
+def validate_pages(text):
+    """`pages`: index<TAB>url<TAB>image_url lines (at least one)."""
+    lines = [l for l in text.split("\n") if l]
+    if not lines:
+        return ["no pages"]
+    p = []
+    for i, l in enumerate(lines):
+        f = l.split("\t")
+        if len(f) != 3:
+            p.append(f"line {i + 1}: {len(f)} fields, want 3")
+        elif not f[0].isdigit():
+            p.append(f"line {i + 1}: index is not a number: {f[0]!r}")
+        elif not (f[1] or f[2]):
+            p.append(f"line {i + 1}: neither a page address nor a picture address")
+    return p
+
+
 def validate_cover(text):
     """`cover` / `image`: `url<TAB>address`, then `header<TAB>name<TAB>value` lines (the request the app should send)."""
     lines = [l for l in text.split("\n") if l]
@@ -519,6 +536,45 @@ def contract_run(runner, module, lang, live=False, search_query="a"):
         s.close()
     if s.retries:
         res["_retries"] = {"ok": True, "problems": [], "note": f"{s.retries} call(s) repeated once after a network error"}
+    return res
+
+
+def manga_chain(runner, module, lang, query="a"):
+    """The manga chain against a module, with the network: popular, one search, details of the first title, its chapter
+    list, the page list of its first (oldest-listed) chapter. A handful of requests; nothing is downloaded beyond the
+    answers. Returns a dict name -> {ok, problems, note}."""
+    s = Session(runner, module, live=True)
+    res = {}
+
+    def rec(name, problems, note=""):
+        res[name] = {"ok": not problems, "problems": problems, "note": note}
+
+    def ask(cmd, check, name, note=lambda a: ""):
+        a, e = s.ask(cmd)
+        if a is None:
+            rec(name, [f"error: {e}"[:300]])
+            return None
+        pr = check(a)
+        rec(name, pr, note(a) if not pr else "")
+        return a if not pr else None
+    try:
+        a = ask(f"popular {lang} 1", validate_feed, "popular", lambda a: f"{len(a.splitlines()) - 1} titles")
+        if not a:
+            return res
+        titles = [l.split("\t") for l in a.split("\n")[1:] if l]
+        if not titles:
+            rec("popular", ["no titles"])
+            return res
+        ask(f"search {lang} 1\t{query}\t", validate_feed, "search", lambda a: f"{len(a.splitlines()) - 1} titles")
+        t = titles[0]
+        ask(f"details {lang} {t[0]}", validate_details, "details", lambda a: "title " + a.split("\n")[0][6:60])
+        a = ask(f"chapters {lang} {t[0]}", validate_episodes, "chapters", lambda a: f"{len([x for x in a.split(chr(10)) if x])} chapters")
+        if not a:
+            return res
+        ch = [l.split("\t") for l in a.split("\n") if l][0]
+        ask(f"pages {lang} {ch[0]}", validate_pages, "pages", lambda a: f"{len([x for x in a.split(chr(10)) if x])} pages")
+    finally:
+        s.close()
     return res
 
 

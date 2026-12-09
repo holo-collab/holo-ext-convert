@@ -147,6 +147,12 @@ class Anime(unittest.TestCase):
         self.assertTrue(c.validate_resolved(line(empty)))
         self.assertEqual(c.validate_video_list(line([empty])), [])      # an unresolved video is fine in a list
 
+    def test_pages(self):
+        self.assertEqual(c.validate_pages("0\t/p/1\thttps://x/1.jpg\n1\t/p/1\t\n"), [])
+        self.assertTrue(c.validate_pages(""))
+        self.assertTrue(c.validate_pages("0\t/p/1\n"))
+        self.assertTrue(c.validate_pages("a\t/p/1\thttps://x/1.jpg\n"))
+
     def test_cover(self):
         good = "url\thttps://x.test/c.jpg\nheader\tReferer\thttps://x.test/\nheader\tUser-Agent\tUA\n"
         self.assertEqual(c.validate_cover(good), [])

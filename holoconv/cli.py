@@ -126,6 +126,17 @@ def cmd_contract_all(S, a):
     return 0
 
 
+def cmd_chain_check(S, a):
+    """The manga chain (popular, search, details, chapters, pages) with the network, each answer checked for its format."""
+    from . import contract
+    res = contract.manga_chain(S.runner_bin(), a.module, a.lang, query=a.query)
+    for name, r in res.items():
+        print(("PASS " if r["ok"] else "FAIL ") + name + (f"  [{r['note']}]" if r["note"] else ""))
+        for p in r["problems"][:4]:
+            print("     " + p[:300])
+    return 0 if all(r["ok"] for r in res.values()) else 1
+
+
 def cmd_anime_check(S, a):
     """The anime chain (list, details, episodes, video list) against an anime module, each answer checked against the
     agreed format. Stops at the list of video addresses: nothing is downloaded or played."""
@@ -344,6 +355,11 @@ def main(argv=None):
     sp.add_argument("--out", required=True, help="file for one JSON line per module")
     sp.add_argument("--jobs", type=int, default=3)
     sp.set_defaults(fn=cmd_contract_all)
+    sp = sub.add_parser("chain-check", help="manga chain with the network: popular, search, details, chapters, pages")
+    sp.add_argument("module")
+    sp.add_argument("--lang", default="en")
+    sp.add_argument("--query", default="a")
+    sp.set_defaults(fn=cmd_chain_check)
     sp = sub.add_parser("anime-check", help="run the anime chain (list, details, episodes, video list) against an anime module")
     sp.add_argument("module")
     sp.add_argument("--lang", default="en")
