@@ -133,12 +133,19 @@ every checksum, and prints the commands it would run. It does nothing else unles
 
 ## What is not supported
 
-Extensions that need things the module cannot do are reported as failures with the missing class named:
-picture handling (`android.graphics` Bitmap and Canvas), a web view, a JavaScript engine, local servers or
-sockets, dynamic class loading, and some text layout classes. Torrent sources are not converted. Regular
-expressions use TeaVM's engine, which lacks some Unicode properties (`\p{IsHan}` and similar). Anime
-extensions that start a local proxy, evaluate scripts or use a web view fail for the same reason.
-Seasons, skip-intro times and related titles of anime extensions are not passed on.
+Extensions that need things the module cannot do are reported as failures with the missing class named, or they convert and
+fail when that part runs:
+
+- Picture handling (`android.graphics` Bitmap and Canvas) is not provided; such extensions fail to convert.
+- A web view and a JavaScript engine (QuickJS) have stand-ins: the extension converts and loads, and the call fails with a
+  clear text ("web view is not available", "js_eval is not available") until the app offers a host call for it. The
+  contract and anime checks name the missing call. The self-test uses test doubles to show what the call would carry.
+- Local servers and sockets: the classes exist so that extensions which carry a small proxy server still convert, but the
+  server cannot start.
+- Key pair generation, dynamic class loading and some text layout classes are not provided.
+- Torrent sources are not converted.
+- Regular expressions use TeaVM's engine, which lacks some Unicode properties (`\p{IsHan}` and similar).
+- Seasons, skip-intro times and related titles of anime extensions are not passed on.
 
 ## Same input, same output?
 

@@ -153,6 +153,45 @@ class Anime(unittest.TestCase):
         self.assertIsNone(c.host_call_needed("HTTP error 403"))
         self.assertIsNone(c.host_call_needed(None))
 
+    def test_probe_media(self):
+        import http.server, threading
+        seen = {}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+
+            def do_GET(self):
+                seen[self.path] = dict(self.headers)
+                if self.path == "/a.m3u8":
+                    body, ctype = b"#EXTM3U\n#EXT-X-VERSION:3\n", "application/vnd.apple.mpegurl"
+                elif self.path == "/b.mp4":
+                    body, ctype = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 40, "video/mp4"
+                else:
+                    body, ctype = b"<html>nope</html>", "text/html"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            hls = c.probe_media(base + "/a.m3u8", {"referer": "https://x/"})
+            self.assertTrue(hls["playable"], hls)
+            self.assertEqual(hls["kind"], "hls")
+            mp4 = c.probe_media(base + "/b.mp4", {})
+            self.assertTrue(mp4["playable"], mp4)
+            self.assertEqual(mp4["kind"], "file")
+            html = c.probe_media(base + "/c", {})
+            self.assertFalse(html["playable"], html)
+            self.assertEqual({k.lower(): v for k, v in seen["/a.m3u8"].items()}.get("referer"), "https://x/")       # the video's own headers are sent
+            self.assertTrue({k.lower(): v for k, v in seen["/b.mp4"].items()}.get("range", "").startswith("bytes=0-"))  # a file is asked for its first bytes only
+            self.assertFalse(c.probe_media("http://127.0.0.1:9/none", {})["playable"])
+        finally:
+            srv.shutdown()
+
     def test_pages(self):
         self.assertEqual(c.validate_pages("0\t/p/1\thttps://x/1.jpg\n1\t/p/1\t\n"), [])
         self.assertTrue(c.validate_pages(""))

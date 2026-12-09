@@ -589,7 +589,36 @@ def manga_chain(runner, module, lang, query="a"):
     return res
 
 
-def anime_run(runner, module, lang, live=False, episode_index=0):
+def probe_media(url, headers, timeout=20):
+    """One request for a video address with the headers the module gave: does it answer with something playable? A file is
+    asked for its first bytes only (Range); a playlist is read (it is small). Returns {playable, kind, status, type, note}."""
+    import urllib.request
+    h = {k: v for k, v in (headers or {}).items()}
+    is_hls = ".m3u8" in url.split("?")[0].lower()
+    if not is_hls and not any(k.lower() == "range" for k in h):
+        h["Range"] = "bytes=0-1023"
+    out = {"playable": False, "kind": "hls" if is_hls else "file", "status": None, "type": "", "note": ""}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+            out["status"] = r.status
+            out["type"] = r.headers.get("Content-Type", "")
+            head = r.read(2048 if not is_hls else 65536)
+    except Exception as e:
+        out["note"] = f"{type(e).__name__}: {e}"[:160]
+        return out
+    t = out["type"].lower()
+    if head.lstrip().startswith(b"#EXTM3U"):
+        out["kind"], out["playable"] = "hls", True
+    elif t.startswith(("video/", "audio/")) or "mpegurl" in t or "octet-stream" in t and head[4:8] in (b"ftyp", b"moov", b"free", b"mdat") or head[4:8] == b"ftyp" or head[:4] in (b"\x1aE\xdf\xa3", b"OggS") or head[:3] == b"ID3":
+        out["playable"] = True
+    elif t.startswith(("text/html", "application/json", "text/plain")):
+        out["note"] = "the address answered with a page, not a media file"
+    else:
+        out["note"] = "unrecognised answer"
+    return out
+
+
+def anime_run(runner, module, lang, live=False, episode_index=0, media=False):
     """The anime chain against a module: sources, popular, details, episodes, videos (and hoster / resolve when the
     answer needs them). Needs the network for everything after `sources`; stops at the list of video addresses.
     Returns a dict name -> {ok, problems, note}."""
@@ -652,6 +681,14 @@ def anime_run(runner, module, lang, live=False, episode_index=0):
             rec("video_addresses", [] if any(v["url"] for v in direct) else ["no video has an address"],
                 "; ".join(f"{v['title']} {v['url'][:70]}" for v in direct[:3] if v["url"]))
         info["videos"] = [{"title": v["title"], "url": v["url"][:100]} for v in direct[:5]]
+        if media:
+            pick = next((v for v in direct if v["preferred"] and v["url"]), None) or next((v for v in direct if v["url"]), None)
+            if pick is None:
+                rec("media", ["no video with an address to ask"])
+            else:
+                m = probe_media(pick["url"], pick["headers"])
+                rec("media", [] if m["playable"] else [f"not playable: status {m['status']} type {m['type']!r} {m['note']}"],
+                    f"{m['kind']} {m['status']} {m['type']}")
     finally:
         s.close()
     res["_info"] = {"ok": True, "problems": [], "note": json.dumps(info)[:600]}

@@ -141,7 +141,7 @@ def cmd_anime_check(S, a):
     """The anime chain (list, details, episodes, video list) against an anime module, each answer checked against the
     agreed format. Stops at the list of video addresses: nothing is downloaded or played."""
     from . import contract
-    res = contract.anime_run(S.runner_bin(), a.module, a.lang, live=a.live, episode_index=a.episode)
+    res = contract.anime_run(S.runner_bin(), a.module, a.lang, live=a.live, episode_index=a.episode, media=a.media)
     for name, r in res.items():
         print(("PASS " if r["ok"] else "FAIL ") + name + (f"  [{r['note']}]" if r["note"] else ""))
         for p in r["problems"][:4]:
@@ -365,6 +365,7 @@ def main(argv=None):
     sp.add_argument("--lang", default="en")
     sp.add_argument("--live", action="store_true", help="use the network (about six calls to the site)")
     sp.add_argument("--episode", type=int, default=0, help="which episode of the list to ask videos for (0 = the newest)")
+    sp.add_argument("--media", action="store_true", help="also ask the first video address once (with the video's own headers) for its type")
     sp.set_defaults(fn=cmd_anime_check)
     sp = sub.add_parser("selftest", help="build and run the stand-in self-test module (offline)")
     sp.add_argument("--module", help="run an already built self-test module")
