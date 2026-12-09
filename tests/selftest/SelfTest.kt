@@ -13,7 +13,7 @@ class SelfTestSource : HttpSource(), eu.kanade.tachiyomi.source.ConfigurableSour
     override val baseUrl = "https://selftest.invalid"
 
     // The app's loader wants every host import the module could use to be present; a test module that never
-    // touches the network would otherwise have none of them (found by this test, see REPORT2.md).
+    // touches the network would otherwise have none of them (found by this test).
     private fun touchHost() {
         probe.Host.log("selftest")
         probe.Host.sleep(0)

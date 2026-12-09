@@ -121,6 +121,8 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
         fun proxyAuthenticator(a: Authenticator) = apply { }
         // Kept, not used: the app resolves names, connects and does the TLS (see TrustedByTheApp).
         fun dns(d: Dns) = apply { dns = d }
+        /** Kept for the extensions that size a pool: the app makes the connections, so it has no effect. */
+        fun connectionPool(p: ConnectionPool) = apply { }
         fun proxy(p: java.net.Proxy?) = apply { proxy = p }
         fun proxySelector(p: java.net.ProxySelector) = apply { proxySelector = p }
         fun socketFactory(f: javax.net.SocketFactory) = apply { }

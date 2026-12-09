@@ -22,6 +22,9 @@ public class TInetAddress implements java.io.Serializable {
         throw new java.net.UnknownHostException("no addresses in the module");
     }
 
+    public boolean isLoopbackAddress() { return host.equals("localhost") || host.equals("::1") || host.startsWith("127."); }
+    public boolean isAnyLocalAddress() { return host.equals("0.0.0.0") || host.equals("::"); }
+    public boolean isLinkLocalAddress() { return host.startsWith("169.254.") || host.toLowerCase().startsWith("fe80:"); }
     public String getHostName() { return host; }
     public String getHostAddress() { return host; }
     public byte[] getAddress() { return addr.clone(); }

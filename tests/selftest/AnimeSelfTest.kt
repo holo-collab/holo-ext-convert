@@ -64,7 +64,92 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
 
     override suspend fun getPopularAnime(page: Int): AnimesPage {
         if (page == 99) touchHost()
+        if (page in 93..97) return gapRows(page)
         return popular(page)
+    }
+
+    /** Stand-ins that anime extensions' shared libraries need: the names of a local web server, UUIDs from a name, scripts. */
+    private fun gapRows(page: Int): AnimesPage {
+        val rows = ArrayList<String>()
+        when (page) {
+            97 -> {
+                val s = java.net.ServerSocket()
+                s.reuseAddress = true
+                rows.add("closed=${s.isClosed}")
+                try { s.bind(java.net.InetSocketAddress(0)); rows.add("bound") } catch (e: java.io.IOException) { rows.add("bind refused: ${e.message}") }
+                s.close()
+                rows.add("closed=${s.isClosed}")
+                rows.add("socket closed=${java.net.Socket().isClosed}")
+            }
+            93 -> {
+                // key pairs and thread groups (script engines on a big stack), then the web view
+                try { java.security.KeyPairGenerator.getInstance("EC").generateKeyPair(); rows.add("no error") } catch (e: IllegalStateException) { rows.add("keys: ${e.message}") }
+                var ran = ""
+                val th = Thread(ThreadGroup("A"), { ran += "ran" }, "thread_rhino", 8388608L)
+                th.start(); th.join()
+                rows.add("thread $ran")
+                val seen = ArrayList<String>()
+                val view = android.webkit.WebView(android.app.Application.instance)
+                view.settings.javaScriptEnabled = true
+                view.settings.userAgentString = "UA"
+                view.webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldInterceptRequest(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                        seen.add("${r.method} ${r.url} main=${r.isForMainFrame} ref=${r.requestHeaders["Referer"]}"); return null
+                    }
+                    override fun onPageFinished(v: android.webkit.WebView, url: String) { seen.add("finished $url") }
+                    override fun onReceivedError(v: android.webkit.WebView, code: Int, d: String, u: String) { seen.add("error $d") }
+                }
+                try { view.loadUrl("https://a.invalid/page"); rows.add("no error") } catch (e: IllegalStateException) { rows.add("webview: ${e.message}") }
+                probe.WebViewHost.engine = object : probe.WebViewEngine {
+                    override fun load(url: String, headers: MutableMap<String, String>, ua: String, js: Boolean) =
+                        if (url.endsWith("bad")) "{\"ok\":false,\"error\":\"boom\"}"
+                        else "{\"ok\":true,\"finalUrl\":\"$url#done\",\"requests\":[{\"url\":\"https://a.invalid/x.m3u8\",\"method\":\"GET\",\"mainFrame\":false,\"headers\":{\"Referer\":\"https://a.invalid/\"}}]}"
+                    override fun evaluate(script: String) = "{\"ok\":true,\"value\":{\"len\":${script.length}}}"
+                }
+                try {
+                    view.loadUrl("https://a.invalid/page")
+                    view.loadUrl("https://a.invalid/bad")
+                    view.evaluateJavascript("abcd") { rows.add("script result $it") }
+                } finally { probe.WebViewHost.engine = null }
+                rows.addAll(seen)
+            }
+            94 -> {
+                val o = org.json.JSONObject("{\"a\":1,\"b\":[1,\"x\",null],\"c\":{\"d\":true,\"e\":2.5},\"s\":\"q\\\"t\"}")
+                rows.add("a=${o.getInt("a")} s=${o.getString("s")} c.d=${o.getJSONObject("c").getBoolean("d")} e=${o.getJSONObject("c").optDouble("e")}")
+                val b = o.getJSONArray("b")
+                rows.add("b ${b.length()} ${b.getString(1)} ${b.isNull(2)} ${b.optInt(0)} ${b.optString(9, "dflt")}")
+                rows.add("opt ${o.optString("nope", "none")} ${o.has("a")} ${o.has("nope")} ${o.keys().asSequence().toList()}")
+                rows.add(o.toString())
+                try { org.json.JSONObject("{broken"); rows.add("no error") } catch (e: org.json.JSONException) { rows.add("bad json: JSONException") }
+                try { o.getString("nope"); rows.add("no error") } catch (e: org.json.JSONException) { rows.add("missing: ${e.message}") }
+                rows.add(org.json.JSONArray("[1,2,[3]]").toString())
+            }
+            96 -> rows.add(java.util.UUID.nameUUIDFromBytes("hello".toByteArray()).toString())
+            95 -> {
+                try { app.cash.quickjs.QuickJs.create().use { it.evaluate("1+2") } } catch (e: app.cash.quickjs.QuickJsException) { rows.add("refused: ${e.message}") }
+                probe.JsHost.engine = probe.JsEngine { script, _ ->
+                    when (script) {
+                        "1+2" -> "{\"ok\":true,\"value\":3}"
+                        "'abc'" -> "{\"ok\":true,\"value\":\"abc\"}"
+                        "[1,'a',null]" -> "{\"ok\":true,\"value\":[1,\"a\",null]}"
+                        "({k:1})" -> "{\"ok\":true,\"value\":{\"k\":1}}"
+                        "1.5" -> "{\"ok\":true,\"value\":1.5}"
+                        else -> "{\"ok\":false,\"error\":\"boom\"}"
+                    }
+                }
+                try {
+                    app.cash.quickjs.QuickJs.create().use { js ->
+                        val i = js.evaluate("1+2"); rows.add("int $i ${i!!::class.simpleName}")
+                        val t = js.evaluate("'abc'"); rows.add("str $t ${t!!::class.simpleName}")
+                        val a = js.evaluate("[1,'a',null]") as Array<*>; rows.add("arr ${a.size} ${a[0]!!::class.simpleName} ${a[1]!!::class.simpleName} ${a[2]}")
+                        val m = js.evaluate("({k:1})") as Map<*, *>; rows.add("map ${m["k"]} ${m["k"]!!::class.simpleName}")
+                        val d = js.evaluate("1.5"); rows.add("dbl $d ${d!!::class.simpleName}")
+                        try { js.evaluate("nope") } catch (e: app.cash.quickjs.QuickJsException) { rows.add("err ${e.message}") }
+                    }
+                } finally { probe.JsHost.engine = null }
+            }
+        }
+        return AnimesPage(rows.map { anime("/g", it, null) }, false)
     }
 
     private fun popular(page: Int) = AnimesPage(listOf(

@@ -8,6 +8,10 @@ public abstract class Context {
     public Object getSystemService(String name) { return null; }
     public final <T> T getSystemService(Class<T> c) { return null; }
     public ClassLoader getClassLoader() { return null; }
+    /** There is no storage of the app's own to write to: the files folder is the root and nothing is created in it. */
+    public java.io.File getFilesDir() { return new java.io.File("/"); }
+    public java.io.File getCacheDir() { return new java.io.File("/"); }
+    public ContentResolver getContentResolver() { return null; }
     /** No other app screens exist: starting one does nothing. */
     public void startActivity(Intent intent) {}
     public android.content.pm.ApplicationInfo getApplicationInfo() { return new android.content.pm.ApplicationInfo(); }

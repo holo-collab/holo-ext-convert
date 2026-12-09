@@ -39,6 +39,13 @@ public class Patcher {
         r("java/nio/charset/Charset", "isSupported", "(Ljava/lang/String;)Z", "charsetIsSupported", "(Ljava/lang/String;)Z");
         r("java/net/URL", "openConnection", "()Ljava/net/URLConnection;", "openConnection", "(Ljava/net/URL;)Ljava/net/URLConnection;");
         r("java/lang/Thread", "sleep", "(J)V", "sleep", "(J)V");
+        r("java/util/concurrent/ConcurrentHashMap", "newKeySet", "()Ljava/util/HashSet;", "newKeySet", "()Ljava/util/HashSet;");
+        // One thread only: a started thread runs to its end at once, so joining it has nothing to wait for.
+        r("java/lang/Thread", "start", "()V", "threadStart", "(Ljava/lang/Thread;)V");
+        r("java/lang/Thread", "join", "()V", "threadJoin", "(Ljava/lang/Thread;)V");
+        r("java/lang/Thread", "join", "(J)V", "threadJoin", "(Ljava/lang/Thread;J)V");
+        r("java/lang/Thread", "interrupt", "()V", "threadInterrupt", "(Ljava/lang/Thread;)V");
+        r("java/util/UUID", "nameUUIDFromBytes", "([B)Ljava/util/UUID;", "nameUuidFromBytes", "([B)Ljava/util/UUID;");
         r("kotlinx/coroutines/Dispatchers", "getIO", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("java/lang/reflect/Method", "isDefault", "()Z", "methodIsDefault", "(Ljava/lang/reflect/Method;)Z");
@@ -63,6 +70,12 @@ public class Patcher {
     static {
         // TeaVM's SecureRandom is seeded from the clock and drags in browser classes; the stand-in asks the host.
         CLASS_MAP.put("java/security/SecureRandom", "probe/holo/java/security/SecureRandom");
+        // No thread groups in a module; a plain class so that code which makes one still loads.
+        CLASS_MAP.put("java/util/concurrent/ConcurrentHashMap$KeySetView", "java/util/HashSet");
+        CLASS_MAP.put("java/lang/ThreadGroup", "probe/holo/java/lang/ThreadGroup");
+        // Key pairs: names only (generating one fails with a clear text).
+        CLASS_MAP.put("java/security/KeyPair", "probe/holo/java/security/KeyPair");
+        CLASS_MAP.put("java/security/KeyPairGenerator", "probe/holo/java/security/KeyPairGenerator");
     }
 
     static int rewritten;
@@ -127,11 +140,24 @@ public class Patcher {
                         }
                         // kotlin.time.Duration (an inline class): the name plus "_" and seven characters of mangling
                         // (minus-LRDsOJo, getZERO-UwyO8pc) comes out of dex tools with "_".
-                        if (owner.startsWith("kotlin/time/Duration") && mname.matches(".*_[A-Za-z0-9]{7}")) {
+                        if ((owner.startsWith("kotlin/time/Duration") || owner.startsWith("kotlinx/coroutines/")) && mname.matches(".*_[A-Za-z0-9]{7}") && mname.substring(mname.length() - 7).matches(".*[a-z].*") && mname.substring(mname.length() - 7).matches(".*[A-Z0-9].*")) {
                             int cut = mname.length() - 8;
                             mname = mname.substring(0, cut) + "-" + mname.substring(cut + 1);
                             rewritten++;
                             changed[0] = true;
+                        }
+                        // A thread with a group and a stack size (an extension runs a script engine on a big stack): the group and
+                        // the size are dropped; stack: thread, group, runnable, name, size -> thread, runnable, name.
+                        if (op == Opcodes.INVOKESPECIAL && owner.equals("java/lang/Thread") && mname.equals("<init>")
+                                && mdesc.equals("(Lprobe/holo/java/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;J)V")) {
+                            super.visitInsn(Opcodes.POP2);
+                            super.visitInsn(Opcodes.DUP2_X1);
+                            super.visitInsn(Opcodes.POP2);
+                            super.visitInsn(Opcodes.POP);
+                            super.visitMethodInsn(op, owner, mname, "(Ljava/lang/Runnable;Ljava/lang/String;)V", itf);
+                            rewritten++;
+                            changed[0] = true;
+                            return;
                         }
                         String[] to = REDIRECT.get(owner + "." + mname + mdesc);
                         if (to == null && op == Opcodes.INVOKEVIRTUAL && mname.equals("setContextClassLoader")) {

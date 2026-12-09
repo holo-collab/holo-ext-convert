@@ -250,6 +250,26 @@ def anime(S, log, wasm=None):
         ok("sources shape", C.validate_sources(a or "") == [])
         a, e = s.ask("popular en 1")
         ok("popular", a == "hasNextPage\ttrue\n/a/1\tOne\\tTabbed\thttps://animetest.invalid/1.jpg\n/a/2\tTwo\t\n", f"{a!r} {e}")
+        def rows_of(page):
+            x, err = s.ask(f"popular en {page}")
+            return [l.split("\t")[1] for l in (x or "").split("\n")[1:] if l], err
+        got, err = rows_of(97)
+        ok("local server names (ServerSocket, Socket) load and refuse to listen", got == ["closed=false", "bind refused: a module cannot listen on a port", "closed=true", "socket closed=false"], f"{got} {err}")
+        got, err = rows_of(93)
+        ok("key pairs refuse; a thread with a group runs; web view: refuses without the app, with a test double the page's requests reach the client",
+           got == ["keys: key pair generation (EC) is not available in a module", "thread ran",
+                   "webview: web view is not available: the app does not provide one for modules yet",
+                   "script result {\"len\":4}", "GET https://a.invalid/x.m3u8 main=false ref=https://a.invalid/", "finished https://a.invalid/page#done", "error boom"], f"{got} {err}")
+        got, err = rows_of(94)
+        ok("org.json: objects and arrays read, typed getters, optional getters, errors, toString",
+           got == ["a=1 s=q\"t c.d=true e=2.5", "b 3 x true 1 dflt", "opt none true false [a, b, c, s]",
+                   "{\"a\":1,\"b\":[1,\"x\",null],\"c\":{\"d\":true,\"e\":2.5},\"s\":\"q\\\\\"t\"}", "bad json: JSONException", "missing: No value for nope", "[1,2,[3]]"], f"{got} {err}")
+        got, err = rows_of(96)
+        ok("UUID.nameUUIDFromBytes (version 3, MD5 of the name)", got == ["5d41402a-bc4b-3a76-b971-9d911017c592"], f"{got} {err}")
+        got, err = rows_of(95)
+        ok("QuickJs: refuses without the app's call; with a test double the results come back typed",
+           got == ["refused: js_eval is not available: the app does not run scripts for modules yet", "int 3 Integer", "str abc String", "arr 3 Integer String null", "map 1 Integer", "dbl 1.5 Double",
+                   "err boom"], f"{got} {err}")
         a, e = s.ask("popular en 3")
         ok("popular last page has no next", (a or "").startswith("hasNextPage\tfalse\n"), f"{a!r} {e}")
         a, e = s.ask("latest en 2")

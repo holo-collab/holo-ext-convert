@@ -106,4 +106,37 @@ public final class Compat {
 
     /** Method.isDefault: TeaVM's Method does not have it. Answers false (an ordinary method, not an interface default). */
     public static boolean methodIsDefault(java.lang.reflect.Method m) { return false; }
+
+    /** UUID.nameUUIDFromBytes: version 3, the MD5 of the name (TeaVM's UUID has no such method). */
+    public static java.util.UUID nameUuidFromBytes(byte[] name) {
+        byte[] d;
+        try {
+            d = java.security.MessageDigest.getInstance("MD5").digest(name);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        d[6] = (byte) ((d[6] & 0x0f) | 0x30);
+        d[8] = (byte) ((d[8] & 0x3f) | 0x80);
+        StringBuilder h = new StringBuilder();
+        for (int i = 0; i < 16; i++) {
+            if (i == 4 || i == 6 || i == 8 || i == 10) h.append('-');
+            h.append("0123456789abcdef".charAt((d[i] >> 4) & 15)).append("0123456789abcdef".charAt(d[i] & 15));
+        }
+        return java.util.UUID.fromString(h.toString());
+    }
+
+    /** ConcurrentHashMap.newKeySet: a plain set (one thread). */
+    public static java.util.HashSet<Object> newKeySet() { return new java.util.HashSet<>(); }
+
+    /** Thread.start for a module with one thread: the thread's work runs now, to its end. An exception ends it, as it ends a real thread. */
+    public static void threadStart(Thread t) {
+        try {
+            t.run();
+        } catch (Throwable e) {
+            // a real thread would print this and end
+        }
+    }
+    public static void threadJoin(Thread t) {}
+    public static void threadJoin(Thread t, long ms) {}
+    public static void threadInterrupt(Thread t) {}
 }

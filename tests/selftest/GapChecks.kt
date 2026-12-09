@@ -6,7 +6,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Method-level gaps found by the first full run (REPORT2.md, Job 3): each check names the extension that hit it. */
+/** Method-level gaps found by the first full run: each check names the extension that hit it. */
 fun gapChecks(c: Checks) {
     // coolmic, dcuniverseinfinite: Cipher.update / doFinal into an output buffer of the caller's
     val key = SecretKeySpec(unhex("000102030405060708090a0b0c0d0e0f"), "AES")
