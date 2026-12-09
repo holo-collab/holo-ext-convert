@@ -22,6 +22,22 @@ impl Net for Offline {
     }
 }
 
+/// The real network, and with HOLO_NET_LOG set the reason of every failed request goes to standard error (the module
+/// itself only learns "network error"; the app logs the reason at info level).
+struct Logged(Web);
+
+impl Net for Logged {
+    fn send(&self, req: &Request) -> Result<Response, String> {
+        let r = self.0.send(req);
+        if let Err(e) = &r {
+            if std::env::var_os("HOLO_NET_LOG").is_some() {
+                eprintln!("net error for {} {}: {e}", req.method, req.url);
+            }
+        }
+        r
+    }
+}
+
 /// holo-check --verify-index <index.json>: reads the list with the app's own reader and checks that
 /// every entry survives it and that its module file next to the list has the size and checksum.
 fn verify_index(path: &str) {
@@ -98,7 +114,7 @@ fn main() {
         Ok(c) => c,
         Err(e) => return print(json!({"stage": "load", "error": e})),
     };
-    let net: Arc<dyn Net> = if live || net_on { Arc::new(Web::new(Duration::from_secs(30))) } else { Arc::new(Offline) };
+    let net: Arc<dyn Net> = if live || net_on { Arc::new(Logged(Web::new(Duration::from_secs(30)))) } else { Arc::new(Offline) };
     let prefs_file = std::env::temp_dir().join(format!("holo-check-{}.prefs", std::process::id()));
     let setup = Setup {
         name: "check".into(),
