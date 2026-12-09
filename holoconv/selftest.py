@@ -225,7 +225,7 @@ def contract(S, wasm):
     return rows
 
 
-# ------------------------------------------------------------------------------------------ anime commands (STEP9)
+# ------------------------------------------------------------------------------------------ anime commands
 
 def anime(S, log, wasm=None):
     """Builds the fake anime extension (tests/selftest/AnimeSelfTest.kt) as a module and runs every anime command
@@ -264,7 +264,9 @@ def anime(S, log, wasm=None):
         got = [l.split("\t")[1] for l in (a or "").split("\n")[1:] if l]
         ok("search with filters", got[:8] == ["query=q", "Author=x", "Safe only=false", "Romance=1", "Status=2", "Order=0/true", "Action=0", "Drama=2"], f"{got} {e}")
         a, e = s.ask("settings en")
-        ok("settings (same as manga)", a is not None and C.validate_settings(a) == [] and json.loads(a) == GOLDEN_SETTINGS, f"{a!r} {e}")
+        quality_row = {"kind": "list", "key": "preferred_quality", "title": "Preferred quality", "summary": "", "enabled": True, "value": "720p",
+                       "entries": ["480p", "720p", "1080p"], "values": ["480p", "720p", "1080p"]}
+        ok("settings (same as manga, plus the quality row of this fake)", a is not None and C.validate_settings(a) == [] and json.loads(a) == GOLDEN_SETTINGS + [quality_row], f"{a!r} {e}")
         a, e = s.ask("setsetting en data_saver\ttrue")
         a2, e2 = s.ask("search en 1\tq\t")
         ok("setsetting reaches the extension's own preferences", a is not None and "pref data_saver=true" in (a2 or ""), f"{a!r} {e} {a2!r}")
@@ -284,6 +286,29 @@ def anime(S, log, wasm=None):
                 ("Backup", True, []),
                 ("Needs resolving", False, [("480p", "", False, {"A": "b"}, [], [])])]
         ok("videos content: direct, lazy and unresolved servers", brief == want, f"{brief}")
+        # cover and image answers, one preferred video, the upload date
+        a, e = s.ask("cover en https://animetest.invalid/1.jpg")
+        lines_ = (a or "").split("\n")
+        ok("cover: the request with the source's headers", a is not None and C.validate_cover(a) == [] and lines_[0] == "url\thttps://animetest.invalid/1.jpg"
+           and "header\tReferer\thttps://animetest.invalid/" in lines_ and any(l.startswith("header\tUser-Agent\t") for l in lines_), f"{a!r} {e}")
+        a, e = s.ask("image en 0\thttps://animetest.invalid/page\thttps://animetest.invalid/img.png")
+        ok("image: the picture address (third field) with the source's headers", a is not None and C.validate_cover(a) == [] and (a or "").startswith("url\thttps://animetest.invalid/img.png\n")
+           and "header\tReferer\thttps://animetest.invalid/" in (a or "").split("\n"), f"{a!r} {e}")
+        a, e = s.ask("videos en /e/5")
+        v5 = [(v["title"], v["preferred"]) for x in json.loads(a or "[]") for v in x["videos"]]
+        ok("preferred: none marked by the extension, the quality setting picks (default 720p)", a is not None and C.validate_videos(a) == [] and v5 == [("480p", False), ("[SUBBED] 1080p", False), ("720p", True)], f"{v5} {e}")
+        a, e = s.ask("videos en /e/6")
+        v6 = [(v["title"], v["preferred"]) for x in json.loads(a or "[]") for v in x["videos"]]
+        ok("preferred: nothing matches the setting, the extension's own first video", v6 == [("Auto", True), ("Other", False)], f"{v6} {e}")
+        a, e = s.ask("setsetting en preferred_quality\t\"1080p\"")
+        a, e = s.ask("videos en /e/5")
+        v5 = [(v["title"], v["preferred"]) for x in json.loads(a or "[]") for v in x["videos"]]
+        ok("preferred: follows a changed quality setting (matches inside '[SUBBED] 1080p')", v5 == [("480p", False), ("[SUBBED] 1080p", True), ("720p", False)], f"{v5} {e}")
+        a, e = s.ask("setsetting en preferred_quality\t\"720p\"")
+        a, e = s.ask("videos en /e/3")
+        v3 = [(v["title"], v["preferred"]) for x in json.loads(a or "[]") for v in x["videos"]]
+        ok("preferred: the extension's own mark is kept, nothing else is marked", v3 == [("720p", True), ("Auto", False), ("480p", False)], f"{v3} {e}")
+        a, e = s.ask("videos en /e/3")
         lazy_token = servers[1]["token"] if len(servers) > 1 else ""
         raw_token = servers[2]["videos"][0]["token"] if len(servers) > 2 and servers[2]["videos"] else ""
     finally:

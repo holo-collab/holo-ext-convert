@@ -31,7 +31,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.Headers
 
-/** The commands of an anime module (the app's STEP9 note, "Needed from the converter (anime)"). */
+/** The commands of an anime module (the app reads the formats described in holoconv/contract.py). */
 object AnimeRunner {
     private val sources: List<AnimeSource> by lazy {
         when (val entry: Any = probe.EntryClass.create()) {
@@ -159,8 +159,32 @@ object AnimeRunner {
         ).also { it.videoPageUrl = (o["g"] as? JsonPrimitive)?.contentOrNull ?: "" }
     }
 
-    private fun hosterToJson(h: Hoster): JsonObject = buildJsonObject {
-        val list = h.videoList
+
+    // ---- the video to start with: the extension's own mark when it gives one, else by its own quality setting, else its own first video
+    /** The values of the extension's list settings that name a quality, the "preferred" ones first. */
+    private fun qualitySettings(src: AnimeSource): List<String> {
+        val screen = try { screen(src) } catch (t: Throwable) { null } ?: return emptyList()
+        val lists = Contract.rows(screen).filterIsInstance<androidx.preference.ListPreference>().filter { (it.key ?: "").contains("quality", ignoreCase = true) }
+        return lists.sortedByDescending { (it.key ?: "").contains("pref", ignoreCase = true) }.mapNotNull { it.value }
+    }
+
+    private fun matchesQuality(v: Video, want: String): Boolean {
+        if (want.isEmpty()) return false
+        val digits = want.filter { it.isDigit() }
+        if (digits.isNotEmpty()) return v.resolution?.toString() == digits || v.videoTitle.contains(digits)
+        return v.videoTitle.contains(want, ignoreCase = true)
+    }
+
+    /** Marks one video of [lists] as preferred (unless the extension already marked one); returns the lists. */
+    private fun withPreferred(src: AnimeSource, lists: List<List<Video>>): List<List<Video>> {
+        val all = lists.flatten()
+        if (all.isEmpty() || all.any { it.preferred }) return lists
+        val pick = qualitySettings(src).firstNotNullOfOrNull { want -> all.firstOrNull { matchesQuality(it, want) } } ?: all.first()
+        return lists.map { l -> l.map { v -> if (v === pick) v.copy(preferred = true).also { it.videoPageUrl = v.videoPageUrl } else v } }
+    }
+
+    private fun hosterToJson(h: Hoster, shown: List<Video>? = h.videoList): JsonObject = buildJsonObject {
+        val list = if (h.videoList == null) null else shown
         put("name", if (h.hosterName.isEmpty() || h.hosterName == Hoster.NO_HOSTER_LIST) "Direct" else h.hosterName)
         put("token", pack("h", buildJsonObject { put("u", h.hosterUrl); put("n", h.hosterName); put("d", h.internalData) }))
         put("lazy", list == null)
@@ -208,6 +232,19 @@ object AnimeRunner {
                 val kv = parts[2].split('\t', limit = 2)
                 Contract.setSetting(screen, kv[0], kv.getOrElse(1) { "" })
             }
+            "image", "cover" -> {
+                // "cover <lang> <url>" or "image <lang> <index>\t<page url>\t<image url>": the request the app should send for the
+                // picture (the source's headers, and its cookies for that address), the same answer as for manga sources.
+                val src = source(parts[1]) as? AnimeHttpSource ?: error("not a web source")
+                val address = if (parts[0] == "image") parts[2].split('\t').let { f -> f.getOrElse(2) { "" }.ifEmpty { f.getOrElse(1) { "" } } } else parts[2]
+                val req = okhttp3.Request.Builder().url(address).headers(src.headers).build()
+                out.append("url\t").append(esc(req.url.toString())).append('\n')
+                for (i in 0 until req.headers.size) out.append("header\t").append(esc(req.headers.name(i))).append('\t').append(esc(req.headers.value(i))).append('\n')
+                if (req.header("Cookie") == null) {
+                    val cookies = src.client.cookieJar().loadForRequest(req.url)
+                    if (cookies.isNotEmpty()) out.append("header\tCookie\t").append(esc(cookies.joinToString("; ") { "${it.name}=${it.value}" })).append('\n')
+                }
+            }
             "details" -> {
                 val a = runSync { source(parts[1]).getAnimeDetails(animeWithUrl(parts[2])) }
                 out.append("title\t").append(esc(a.title)).append('\n')
@@ -227,8 +264,10 @@ object AnimeRunner {
             }
             "videos" -> {
                 val ep = SEpisode.create().apply { url = parts[2]; name = "" }
-                val hosters = runSync { source(parts[1]).getHosterList(ep) }
-                out.append(buildJsonArray { for (h in hosters) add(hosterToJson(h)) }.toString()).append('\n')
+                val src = source(parts[1])
+                val hosters = runSync { src.getHosterList(ep) }
+                val marked = withPreferred(src, hosters.map { it.videoList ?: emptyList() })
+                out.append(buildJsonArray { for ((i, h) in hosters.withIndex()) add(hosterToJson(h, marked[i])) }.toString()).append('\n')
             }
             "hoster" -> {
                 val t = unpack("h", parts[2])
@@ -236,7 +275,8 @@ object AnimeRunner {
                     hosterUrl = (t["u"] as? JsonPrimitive)?.contentOrNull ?: "", hosterName = (t["n"] as? JsonPrimitive)?.contentOrNull ?: "",
                     videoList = null, internalData = (t["d"] as? JsonPrimitive)?.contentOrNull ?: "", lazy = true,
                 )
-                val vs = runSync { source(parts[1]).getVideoList(h) }
+                val src = source(parts[1])
+                val vs = withPreferred(src, listOf(runSync { src.getVideoList(h) }))[0]
                 out.append(buildJsonArray { for (v in vs) add(videoToJson(v)) }.toString()).append('\n')
             }
             "resolve" -> {

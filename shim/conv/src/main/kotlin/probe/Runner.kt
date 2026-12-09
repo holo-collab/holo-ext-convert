@@ -48,7 +48,7 @@ fun <T> runSync(block: suspend CoroutineScope.() -> T): T {
     return deferred.getCompleted()
 }
 
-/** Runtime 3: filters and settings as the app reads them (the format is the app's STEP7 note, checked by
+/** Runtime 3: filters and settings as the app reads them (the format the app reads, checked by
  *  holoconv/contract.py). */
 object Contract {
     // ---- filters

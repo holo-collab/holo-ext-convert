@@ -147,6 +147,27 @@ class Anime(unittest.TestCase):
         self.assertTrue(c.validate_resolved(line(empty)))
         self.assertEqual(c.validate_video_list(line([empty])), [])      # an unresolved video is fine in a list
 
+    def test_cover(self):
+        good = "url\thttps://x.test/c.jpg\nheader\tReferer\thttps://x.test/\nheader\tUser-Agent\tUA\n"
+        self.assertEqual(c.validate_cover(good), [])
+        self.assertTrue(c.validate_cover(""))
+        self.assertTrue(c.validate_cover("url\tftp://x\n"))
+        self.assertTrue(c.validate_cover("url\thttps://x/\nheader\tReferer\n"))
+        self.assertTrue(c.validate_cover("url\thttps://x/\nbogus\ta\tb\n"))
+
+    def test_one_preferred(self):
+        a, b = dict(VIDEO, preferred=False), dict(VIDEO, preferred=False)
+        srv = lambda vs: [{"name": "D", "token": "h|0", "lazy": False, "videos": vs}]
+        self.assertTrue(any("preferred" in x for x in c.validate_videos(line(srv([a, b])))))
+        self.assertEqual(c.validate_videos(line(srv([a, dict(b, preferred=True)]))), [])
+        self.assertEqual(c.validate_videos(line([{"name": "L", "token": "h|1", "lazy": True, "videos": []}])), [])
+        self.assertTrue(any("preferred" in x for x in c.validate_video_list(line([a, b]))))
+        self.assertEqual(c.validate_video_list(line([a, dict(b, preferred=True)])), [])
+
+    def test_header_names_not_repeated(self):
+        bad = dict(VIDEO, headers={"Referer": "a", "referer": "b"})
+        self.assertTrue(any("header" in x for x in c.validate_video_list(line([bad]))))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,7 +33,15 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
 
     override fun getFilterList() = AnimeFilterList(AnimeFilter.Header("Filters can be combined"), AnimeFilter.Separator(), AuthorF(), SafeF(), TagF("Romance"), StatusF(), OrderF(), GenresF())
 
-    override fun setupPreferenceScreen(screen: androidx.preference.PreferenceScreen) = contractScreen(screen, getSourcePreferences())
+    override fun headersBuilder(): okhttp3.Headers.Builder = super.headersBuilder().add("Referer", "$baseUrl/")
+
+    override fun setupPreferenceScreen(screen: androidx.preference.PreferenceScreen) {
+        contractScreen(screen, getSourcePreferences())
+        screen.addPreference(androidx.preference.ListPreference(screen.context).apply {
+            key = "preferred_quality"; title = "Preferred quality"
+            entries = arrayOf("480p", "720p", "1080p"); entryValues = arrayOf("480p", "720p", "1080p"); setDefaultValue("720p")
+        })
+    }
 
     private fun describe(list: List<AnimeFilter<*>>, out: MutableList<String>) {
         for (f in list) when (f) {
@@ -83,7 +91,15 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
         SEpisode.create().apply { url = "/e/$n"; name = if (n == 2) "Episode 2" else "Ep $n: the title"; episode_number = n.toFloat(); date_upload = if (n == 3) 1700000000000L else 0L; scanlator = if (n == 1) "Group" else null }
     }
 
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> = listOf(
+    override suspend fun getHosterList(episode: SEpisode): List<Hoster> = when (episode.url) {
+        // none marked by the extension: the module marks one by the extension's own "preferred_quality" setting
+        "/e/5" -> listOf(Hoster("", Hoster.NO_HOSTER_LIST, listOf(Video("https://cdn.test/5/480.mp4", "480p"), Video("https://cdn.test/5/1080.mp4", "[SUBBED] 1080p"), Video("https://cdn.test/5/720.mp4", "720p"))))
+        // none marked and nothing in the setting matches: the extension's own order, first video
+        "/e/6" -> listOf(Hoster("", Hoster.NO_HOSTER_LIST, listOf(Video("https://cdn.test/6/a.m3u8", "Auto"), Video("https://cdn.test/6/b.mp4", "Other"))))
+        else -> allHosters(episode)
+    }
+
+    private fun allHosters(episode: SEpisode): List<Hoster> = listOf(
         Hoster("", Hoster.NO_HOSTER_LIST, listOf(
             Video("https://cdn.test/${episode.url.substringAfterLast('/')}/720.mp4", "720p", 720, null, Headers.headersOf("Referer", "https://animetest.invalid/"), true,
                 listOf(Track("https://cdn.test/s.vtt", "en")), listOf(Track("https://cdn.test/a.m4a", "ja"))),

@@ -1,4 +1,4 @@
-"""Format checks for the runtime-3 command answers (the contract in the app's STEP7/STEP9 notes), and a driver
+"""Format checks for the runtime-3 command answers (the command formats the app reads), and a driver
 that runs them against a module through the check runner (the app's own interpreter).
 
 Every validator takes the text a module answered (the body after the first OK line) and returns a list of
@@ -175,7 +175,7 @@ def validate_setsetting(text):
     return [] if text.strip() == "" else [f"unexpected body: {text[:80]!r}"]
 
 
-# ------------------------------------------------------------------------------ anime (STEP9, "Needed from the converter")
+# ------------------------------------------------------------------------------ anime commands
 
 def validate_details(text):
     """`details`: key<TAB>value lines: title, author, artist, status (0 to 6), genre, thumbnail, description."""
@@ -213,6 +213,31 @@ def validate_episodes(text):
     return p
 
 
+def validate_cover(text):
+    """`cover` / `image`: `url<TAB>address`, then `header<TAB>name<TAB>value` lines (the request the app should send)."""
+    lines = [l for l in text.split("\n") if l]
+    if not lines:
+        return ["empty answer"]
+    p = []
+    f = lines[0].split("\t")
+    if len(f) != 2 or f[0] != "url" or not f[1].startswith(("http://", "https://")):
+        p.append(f"first line is not url<TAB>http(s) address: {lines[0][:80]!r}")
+    for i, l in enumerate(lines[1:], 2):
+        f = l.split("\t")
+        if len(f) != 3 or f[0] != "header" or not f[1]:
+            p.append(f"line {i}: not header<TAB>name<TAB>value: {l[:60]!r}")
+    return p
+
+
+def _no_repeated_names(h, path):
+    seen = {}
+    for k in h:
+        if k.lower() in seen:
+            return [f"{path}: header {k!r} repeats {seen[k.lower()]!r} (names are not case sensitive)"]
+        seen[k.lower()] = k
+    return []
+
+
 def validate_video(v, path="video"):
     if not isinstance(v, dict):
         return [f"{path}: not an object"]
@@ -228,6 +253,8 @@ def validate_video(v, path="video"):
     h = v.get("headers", {})
     if not isinstance(h, dict) or not all(isinstance(a, str) and isinstance(b, str) for a, b in h.items()):
         p.append(f"{path}: headers must be an object of strings")
+    elif isinstance(h, dict):
+        p += _no_repeated_names(h, path)
     for key in ("subtitles", "audio"):
         t = v.get(key, [])
         if not isinstance(t, list) or not all(isinstance(x, dict) and isinstance(x.get("url"), str) and isinstance(x.get("lang"), str) for x in t):
@@ -268,6 +295,9 @@ def validate_videos(text):
             p.append(f"servers[{i}]: a lazy server must give no videos yet")
         for j, v in enumerate(s.get("videos") or []):
             p += validate_video(v, f"servers[{i}].videos[{j}]")
+    every = [v for s in arr if isinstance(s, dict) for v in (s.get("videos") or []) if isinstance(v, dict)]
+    if every and not any(v.get("preferred") is True for v in every):
+        p.append("videos are listed but none is marked preferred")
     return p
 
 
@@ -280,6 +310,8 @@ def validate_video_list(text):
         return ["not a JSON array"]
     for j, v in enumerate(arr):
         p += validate_video(v, f"videos[{j}]")
+    if arr and not any(isinstance(v, dict) and v.get("preferred") is True for v in arr):
+        p.append("videos are listed but none is marked preferred")
     return p
 
 
@@ -450,6 +482,8 @@ def contract_run(runner, module, lang, live=False, search_query="a"):
                         f"{what}; {max(0, len((a or '').split(chr(10))) - 2)} titles" if a else what)
             else:
                 res["search_with_filters"] = {"ok": True, "problems": [], "note": "no changeable filter to set"}
+        a, e = s.ask(f"cover {lang} https://cover.invalid/c.jpg")
+        rec("cover", validate_cover(a) if a is not None else [f"error: {e}"[:300]], "")
         a, e = s.ask(f"settings {lang}")
         rows = None
         if a is None:
@@ -517,6 +551,7 @@ def anime_run(runner, module, lang, live=False, episode_index=0):
         rec("sources", pr, a.split("\n")[0][:120] if a else "")
         a = ask(f"filters {lang}", validate_filters, "filters")
         a = ask(f"settings {lang}", validate_settings, "settings")
+        ask(f"cover {lang} https://cover.invalid/c.jpg", validate_cover, "cover")
         if not live:
             return res
         a = ask(f"popular {lang} 1", validate_feed, "popular", lambda a: f"{len(a.splitlines()) - 1} titles")
