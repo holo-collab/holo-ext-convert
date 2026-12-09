@@ -1,65 +1,37 @@
 # holo-ext-convert
 
-Turns Mihon-style extensions (Keiyoushi for manga, Yuzono for anime) into single
-WebAssembly module files that the Holo Manga iPhone app can run with its built-in
-interpreter, and writes the one-file list (index) the app installs them from.
+Turns Android reader extensions into single WebAssembly module files that the Holo Manga app can run with
+its built-in interpreter, and writes the list file the app installs them from.
 
-Everything runs on one Linux machine. The tool downloads extension packages from the
-repositories' public addresses and writes files under `out/`. It does not upload,
-host or publish anything.
+Two upstream repositories are supported: the Keiyoushi manga extensions and the Yuzono anime extensions.
+Each module is a changed copy of an upstream extension (see NOTICE for what is changed and under which
+licence). This repository holds the converter. The converted modules are not kept in git: they are published
+as release files, and the list the app reads is kept on the `repo` branch.
 
-## What it does
+## What the converter does for one extension
 
-For one extension the steps are:
-
-1. **download** the package from the repository (Keiyoushi also publishes ready-made
-   `.jar` files; Yuzono publishes only `.apk`).
+1. **download** the package from the upstream repository (Keiyoushi also publishes ready-made `.jar` files;
+   Yuzono publishes `.apk` files only).
 2. **dex2jar**: for an `.apk` without a jar, turn the Android bytecode into Java classes.
-3. **prepare**: rewrite calls to a few JDK methods TeaVM does not have (the small call-site
-   rewriter in `tools/Patcher.java`), find the extension's entry class in its manifest, and
-   write the per-extension type table.
-4. **teavm**: compile the extension, the Kotlin library, OkHttp, Jsoup and the stand-ins
-   in `shim/conv` (the small replacements for the Android and extension-API pieces) to C
-   with TeaVM.
-5. **clang**: compile that C with the WASI SDK's clang (`-fwrapv`, exnref exceptions) into
-   one `.wasm` file (`shim/build-wasm.sh`).
-6. **check**: load the module with the app's own interpreter crate, offline, and run
-   `version` and `sources`. The sources it reports go into the list entry.
+3. **prepare**: rewrite calls to a few JDK methods that TeaVM does not have (`tools/Patcher.java`), find the
+   extension's entry class in its manifest, and write the type table for it.
+4. **teavm**: compile the extension, the Kotlin library, OkHttp, jsoup and the stand-ins in `shim/conv`
+   (small replacements for the Android and extension-API classes) to C.
+5. **clang**: compile that C with the WASI SDK into one `.wasm` file (`shim/build-wasm.sh`).
+6. **check**: load the module with the app's own interpreter, offline, and ask it `version` and `sources`.
+   What it reports goes into the list entry.
 
-Modules answer runtime 3: for manga `version`, `sources` (sixth field: the source has settings), `popular`, `latest`,
-`search <lang> <page>\t<query>\t<filters json>`, `filters`, `settings`, `setsetting`, `details`, `chapters`, `pages`,
-`image`, `cover`; for anime (list entries carry `"kind": "anime"`) `popular`, `latest`, `search`, `filters`, `settings`,
-`setsetting`, `details`, `episodes`, `videos`, `hoster`, `resolve`. The formats are in `holoconv/contract.py`
-(the checkers) and in the app's notes they follow. The command set an extension gets is chosen by which repository it
-comes from (`REPOS[...].kind`).
+Every step has a time limit. A failure is put in one category: `download`, `dex2jar`, `prepare`,
+`missing_stand_in` (with the class or method TeaVM could not find), `teavm_error`, `clang_error`,
+`module_load`, `module_trap` or `timeout`.
 
-Each step has a time limit. A failure is put in one category: `download`, `dex2jar`,
-`prepare`, `missing_stand_in` (with the class or method TeaVM could not find),
-`teavm_error`, `clang_error`, `module_load`, `module_trap` (`version` or `sources`
-failed) or `timeout`.
+## What you need
 
-## Tools needed
+Python 3.11 or newer (standard library only), JDK 21, Rust with clang (for the small check runner, which
+uses the app's `crates/ext-wasm` crate by path), and network access for the first setup. `./holo-convert setup`
+fetches Gradle (through the wrapper), TeaVM, Kotlin, ASM, dex2jar and the WASI SDK and builds the check runner.
 
-| Tool | Version used | What for |
-| --- | --- | --- |
-| Python | 3.11 or newer (standard library only) | the converter itself |
-| JDK | 21 | Gradle, TeaVM, the call-site rewriter, `javap` |
-| Gradle | wrapper in `shim/conv` (downloads 9.1.0 once) | runs the TeaVM build |
-| TeaVM | 0.17.1 (Gradle plugin, fetched by Gradle) | Java to C |
-| Kotlin | 2.4.10 (fetched by Gradle) | the stand-ins |
-| ASM | 9.8 (fetched by `setup`) | call-site rewriter |
-| dex2jar | 2.4.39 (fetched by `setup`) | `.apk` to classes (Yuzono) |
-| WASI SDK | 34 (fetched by `setup` if not set) | clang for wasm32 |
-| Rust + clang | stable Rust | builds the small check runner and the app's interpreter |
-| The app's source | `crates/ext-wasm` of the Holo Manga repository | the check runner uses its interpreter crate by path |
-
-Network access is needed for `setup` (Maven Central, GitHub release of the WASI SDK, the
-Gradle distribution) and for `convert-one` / `convert-all` (the repository index and
-packages). Later builds run Gradle offline from its cache.
-
-## Settings
-
-`settings.json` in this folder (not committed) or environment variables:
+Settings live in `settings.json` (not committed) or in environment variables:
 
 | Setting | Variable | Meaning |
 | --- | --- | --- |
@@ -67,111 +39,116 @@ packages). Later builds run Gradle offline from its cache.
 | `out` | `HOLO_OUT` | results (default `out/`) |
 | `wasi_sdk` | `HOLO_WASI_SDK` | WASI SDK folder (default: downloaded into `work/tools`) |
 | `app_crate` | `HOLO_APP_CRATE` | the app's `crates/ext-wasm` folder |
-| `jobs` | `HOLO_JOBS` | conversions at once (default 6, never more than 6) |
+| `jobs` | `HOLO_JOBS` | conversions at once |
 
-Time limits (`t_download`, `t_teavm`, `t_clang`, ...) and `min_free_gb` can be set in
-`settings.json` too.
+Time limits (`t_download`, `t_teavm`, `t_clang`, ...) and `min_free_gb` can be set in `settings.json` too.
 
-## Running it
-
-```
-./holo-convert setup                 # once: tools, library jars, dex2jar, the check runner
-./convert-one <extension>            # name, package or the end of the package; --repo yuzono for anime
-./check-one <module.wasm>            # version + sources, offline
-./holo-convert contract <module.wasm> --lang en [--live]   # filters, filtered search, settings, setsetting: format checked
-./holo-convert anime-check <module.wasm> --lang en --live  # anime chain: list, details, episodes, video list (no video is fetched)
-./holo-convert selftest [--anime]    # stand-in checks; --anime builds a fake anime extension and runs every anime command
-./check-one <module.wasm> --live-popular --lang en   # also ONE real popular call (network!)
-./convert-all keiyoushi --only-changed
-./holo-convert sample keiyoushi --wellknown sample/keiyoushi-wellknown.txt --even 40
-```
-
-`./holo-convert scan <extension.jar>` lists the classes a jar refers to that the runtime lacks
-(a quick static estimate that needs no build); `./holo-convert report <repo>` rewrites the
-index and reports from the state file; `./holo-convert verify-index <index.json>` is described below.
-
-Live calls are off unless `--live-popular` is given. `convert-all` never makes a site call.
-
-Heavy runs should be capped by the caller, for example:
+## Converting
 
 ```
-systemd-run --user --scope -p MemoryMax=24G -p CPUQuota=1200% nice -n 10 ./convert-all keiyoushi --only-changed
+./holo-convert setup                       # once
+./convert-one <extension>                  # a name, a package or the end of a package; --repo yuzono for anime
+./convert-all keiyoushi --only-changed     # a whole repository; safe to stop and start again
 ```
 
-### convert-all
+`convert-all` converts what is new, what changed upstream, and what was converted by an older converter
+build. `--retry-failed` also retries failures. `--pkgs FILE|a,b` limits it to some packages and
+`--max-minutes M` stops starting new ones after M minutes. A failure of one extension never stops the run.
+It uses a lot of memory and processor time, so cap it when the machine is shared, for example with
+`systemd-run --user --scope -p MemoryMax=24G nice -n 10 ./convert-all ...` and a small `jobs` setting.
 
-Reads the repository's index, converts every extension that is new, whose version changed,
-or that was converted by a different converter build (hash of `shim/` and `tools/`),
-at most 6 at once. `--retry-failed` also redoes failures of an unchanged
-version. `--pkgs FILE|a,b` limits it to some packages, `--limit N` to the first N,
-`--max-minutes M` stops starting new ones after M minutes. A failure of one extension never
-stops the run. State is written after every extension (`out/<repo>/state.json`), so an
-interrupted run is resumed by running the same command again with `--only-changed`.
-Per-extension build folders are deleted when the extension is done; logs stay in
-`work/logs/`. It stops starting work when free disk falls under `min_free_gb`.
+Results are written to `out/<repo>/`: `index.json` (the list), the modules, `report.json` and `report.md`
+(status and failure categories) and `state.json` (what was done, for resuming).
 
-Results in `out/<repo>/`:
+## Checking
 
-- `index.json`: the list the app reads.
-- `<package>-<version>.wasm`: the modules (older versions are removed).
-- `report.json`: one line per extension (status, category, detail, sizes, seconds).
-- `report.md`: counts by status and category, and the missing stand-ins ranked.
-- `state.json`: what was done (needed to resume; not needed by the app).
-
-## The list format
-
-One JSON file, read by `crates/ext-wasm/src/index.rs` in the app:
-
-```json
-{"format": "holo-wasm-extensions", "version": 1, "name": "...",
- "extensions": [{"name": "MangaDex", "pkg": "eu.kanade.tachiyomi.extension.all.mangadex",
-   "version": "1.6.7", "code": 106007, "lang": "all", "nsfw": 0,
-   "module": "eu.kanade.tachiyomi.extension.all.mangadex-1.6.7.wasm",
-   "sha256": "<64 hex>", "size": 9640968, "icon": "https://.../ic_launcher.png",
-   "runtime": 2, "build": "exnref",
-   "sources": [{"id": "6404943692147160087", "name": "MangaDex", "lang": "all"}]}]}
+```
+./check-one <module.wasm>                         # version and sources, offline
+./holo-convert contract <module.wasm> --lang en   # version, sources, filters, filtered search, settings, covers: format checked
+./holo-convert contract <module.wasm> --lang en --live   # also real site calls (a few requests)
+./holo-convert anime-check <module.wasm> --lang en --live # anime: list, details, episodes, video list
+./holo-convert selftest [--anime]                 # builds a fake extension and checks every stand-in and command
+./holo-convert verify-index out/<repo>/index.json # reads the list with the app's own reader
+python3 -I -m unittest discover -s tests/contract
 ```
 
-`module` and `icon` are addresses, or paths relative to the list file. `lang` is the
-language, or `all` when the extension has several. `nsfw` is 1 only when the repository
-marks the extension as adult (`CONTENT_WARNING_NSFW`). `sources` is what the module itself
-reports. `./holo-convert verify-index out/<repo>/index.json` runs the app's own reader over the
-list and checks every module's size and checksum.
+Live checks are never run by `convert-all`. Use them sparingly: one pass per site, a few requests, and do
+not work around a block or a challenge page; record the site as blocked instead.
+
+`./holo-convert scan <extension.jar>` lists the classes a jar uses that the runtime has no stand-in for, without
+building. `./holo-convert report <repo>` writes the list and reports again from the state file.
+
+## The module format (runtime 3)
+
+A module is a WebAssembly file that imports a small set of host functions (`holo` module: the command loop,
+one HTTP request, persistent preferences, log, clock, sleep; plus WASI `random_get`). The module does no
+DNS, TLS or sockets itself; the app does the network calls. The app sends one command line at a time, the
+module answers `OK` and a body, or `ERROR` and a text. Fields are separated by tabs; tabs, newlines and
+backslashes inside a field are written `\t`, `\n`, `\\`.
+
+Manga modules answer:
+
+| Command | Answer |
+| --- | --- |
+| `version` | `3` |
+| `sources` | `id lang name latest site settings` per source |
+| `popular`, `latest <lang> <page>` | `hasNextPage <bool>`, then `url title thumbnail` |
+| `search <lang> <page>\t<query>[\t<filters json>]` | the same, with the filter states applied |
+| `filters <lang>` | one line of JSON, the filter list |
+| `settings <lang>`, `setsetting <lang> <key>\t<value json>` | the extension's preference screen as JSON, and a change to it |
+| `details <lang> <url>` | `key value` lines |
+| `chapters <lang> <url>` | `url name number date scanlator` |
+| `pages <lang> <url>` | `index url image_url` |
+| `image <lang> <index>\t<url>\t<image url>`, `cover <lang> <url>` | the request to send for the picture: `url`, then `header name value` lines (cookies included) |
+
+Anime modules (list entries have `"kind": "anime"`, and the `sources` line has `anime` as its seventh field)
+answer `popular`, `latest`, `search`, `filters`, `settings`, `setsetting`, `details`, `cover` and `image` the
+same way, and:
+
+| Command | Answer |
+| --- | --- |
+| `episodes <lang> <url>` | `url name number date scanlator`, newest first |
+| `videos <lang> <episode url>` | one JSON line: servers `{name, token, lazy, videos}` |
+| `hoster <lang> <server token>` | one JSON line: the videos of a lazy server |
+| `resolve <lang> <video token>` | one JSON line: one video with its address filled in |
+
+A video is `{token, title, url, preferred, headers, subtitles, audio, detail}`. Tokens carry everything a later
+command needs, because the module may be stopped between commands. Exactly one video is marked preferred:
+the extension's own mark if it gives one, otherwise the one its own quality setting names, otherwise the first
+one it listed. Header names are passed on as the extension wrote them (HTTP names are not case sensitive).
+The exact formats are written as checkers in `holoconv/contract.py`.
+
+## The list file
+
+A JSON file the app reads: `format` `holo-wasm-extensions`, `version` 1, and `extensions`, each with `name`,
+`pkg`, `version`, `code`, `lang`, `languages`, `nsfw` (1 when the upstream list marks it adult), `kind`
+(anime only), `module` (an address, or a path relative to the list), `sha256` and `size` of the file as it is
+downloaded, `icon`, `runtime`, `build` and `sources`.
+
+## Publishing
+
+`tools/publish.sh` builds the compressed files, the list and the release notes into a staging folder, checks
+every checksum, and prints the commands it would run. It does nothing else unless `--really` is given.
+`--mirror-dir DIR` writes the same files with relative addresses for copying to another host.
+
+## What is not supported
+
+Extensions that need things the module cannot do are reported as failures with the missing class named:
+picture handling (`android.graphics` Bitmap and Canvas), a web view, a JavaScript engine, local servers or
+sockets, dynamic class loading, and some text layout classes. Torrent sources are not converted. Regular
+expressions use TeaVM's engine, which lacks some Unicode properties (`\p{IsHan}` and similar). Anime
+extensions that start a local proxy, evaluate scripts or use a web view fail for the same reason.
+Seasons, skip-intro times and related titles of anime extensions are not passed on.
 
 ## Same input, same output?
 
-For the same package files and the same tool versions the module is meant to come out byte for
-byte the same: TeaVM and clang are deterministic, the build path is mapped to a fixed name
-(`-ffile-prefix-map`), and nothing in the converter writes a time stamp into a module. This was
-checked by converting one extension three times, twice in the same folder and once in a different
-work folder; the checksums were equal. Where it is not guaranteed:
+For the same package files and the same tool versions the module is meant to come out byte for byte the same
+(TeaVM and clang are deterministic and the build path is mapped to a fixed name). A new package under an
+old version name, or a different Gradle, JDK or WASI SDK, can change the output. Changing anything under
+`shim/` or `tools/` makes `convert-all --only-changed` convert everything again.
 
-- When the repository publishes a new package for the same version name, the input differs.
-- Gradle fetches libraries pinned by version (see `shim/conv/build.gradle.kts`), but a different
-  Gradle, JDK or WASI SDK version can change the output. Their versions are in the table above.
-- Changing anything under `shim/` or `tools/` changes modules; `convert-all --only-changed` notices
-  this (it compares a hash of those folders) and converts everything again.
-- The `.jar` made by dex2jar (anime packages) was not checked for repeatability.
-- `report.json` and `state.json` contain run times, so they differ from run to run. The list
-  (`index.json`) does not contain times, but it lists only what converted in that run.
+## Licence
 
-## How a hosted job would call it
-
-A build machine with the tools above, the app's `crates/ext-wasm` folder checked out, and
-`./holo-convert setup` run once. Then one command on a schedule:
-
-```
-./convert-all keiyoushi --only-changed
-./convert-all yuzono --only-changed   # when the anime command set exists
-```
-
-and upload `out/<repo>/` (everything but `state.json`) as static files. The state and
-`work/downloads` should be kept between runs so only changed extensions are rebuilt. No
-hosting or upload code is part of this tool.
-
-## Licences
-
-The converter code here is its own work. The extensions it converts come from the
-repositories named above; their licences are stated in their own `LICENSE` files. A
-converted module contains the extension's code, so redistributing modules is a licensing
-question to settle separately.
+The converter, the stand-ins and the tests are under the Apache License, Version 2.0 (`LICENSE`). The
+modules are converted copies of extensions that are themselves under the Apache License, Version 2.0, with
+the libraries named in `NOTICE` compiled in. Read `NOTICE` before redistributing modules.
