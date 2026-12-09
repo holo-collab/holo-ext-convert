@@ -652,6 +652,15 @@ def anime_run(runner, module, lang, live=False, episode_index=0, media=False):
         a = ask(f"settings {lang}", validate_settings, "settings")
         ask(f"cover {lang} https://cover.invalid/c.jpg", validate_cover, "cover")
         if not live:
+            # offline, a search stops at its first network call; that refused call is as far as the module can be checked
+            a, e = s.ask(f"search {lang} 1\ta\t")
+            if a is None and _reached_network(e):
+                rec("search_without_filters", [], "offline: reached the network call: " + (e or "")[:120])
+            elif a is None:
+                need = host_call_needed(e)
+                rec("search_without_filters", [f"NEEDS host call {need}: {e}"[:300] if need else f"error: {e}"[:300]])
+            else:
+                rec("search_without_filters", validate_feed(a))
             return res
         a = ask(f"popular {lang} 1", validate_feed, "popular", lambda a: f"{len(a.splitlines()) - 1} titles")
         if not a:

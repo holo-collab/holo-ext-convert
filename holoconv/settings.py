@@ -12,6 +12,7 @@ DEFAULTS = {
     "wasi_sdk": "",          # folder of wasi-sdk (has bin/clang); empty = work/tools/wasi-sdk*
     "app_crate": "",         # crates/ext-wasm of the app's source (for the check runner)
     "jobs": 6,
+    "max_heap": 32,         # the module's Java heap limit in MB (TeaVM maxHeapSize)
     "nice": 10,
     "gradle_offline": True,
     # time limits in seconds
@@ -26,7 +27,7 @@ DEFAULTS = {
 }
 ENV = {
     "work": "HOLO_WORK", "out": "HOLO_OUT", "wasi_sdk": "HOLO_WASI_SDK",
-    "app_crate": "HOLO_APP_CRATE", "jobs": "HOLO_JOBS",
+    "app_crate": "HOLO_APP_CRATE", "jobs": "HOLO_JOBS", "max_heap": "HOLO_MAX_HEAP",
 }
 
 
@@ -66,5 +67,5 @@ def load():
         s.update(json.loads(f.read_text()))
     for k, e in ENV.items():
         if os.environ.get(e):
-            s[k] = int(os.environ[e]) if k == "jobs" else os.environ[e]
+            s[k] = int(os.environ[e]) if k in ("jobs", "max_heap") else os.environ[e]
     return s

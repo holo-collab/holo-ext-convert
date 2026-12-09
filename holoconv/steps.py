@@ -121,7 +121,7 @@ def teavm(S, bdir, name, log):
 def _gradle_generate(S, bdir, name, cdir, log):
     from .setup import gradle
     return gradle([
-        "-PusePatched", f"-PextName={name}", "-PmaxHeap=32",
+        "-PusePatched", f"-PextName={name}", f"-PmaxHeap={S.max_heap}",
         f"-PsharedLibs={S.tools / 'libs-patched'}", f"-PextLibs={bdir / 'jar-patched'}", f"-PcOut={cdir}",
         "generateC"], bdir / "conv", S.t_teavm, log, S)
 
