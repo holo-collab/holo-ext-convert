@@ -120,8 +120,16 @@ public class Patcher {
                         }
                         // Same rename for the functions of kotlin.Result and the other inline classes of the Kotlin library
                         // (constructor-impl, box-impl, exceptionOrNull-impl ...): dex names have "_impl".
-                        if (owner.startsWith("kotlin/") && mname.endsWith("_impl")) {
-                            mname = mname.substring(0, mname.length() - 5) + "-impl";
+                        if (owner.startsWith("kotlin/") && (mname.endsWith("_impl") || mname.endsWith("_impl0"))) {
+                            mname = mname.substring(0, mname.lastIndexOf('_')) + "-" + mname.substring(mname.lastIndexOf('_') + 1);
+                            rewritten++;
+                            changed[0] = true;
+                        }
+                        // kotlin.time.Duration (an inline class): the name plus "_" and seven characters of mangling
+                        // (minus-LRDsOJo, getZERO-UwyO8pc) comes out of dex tools with "_".
+                        if (owner.startsWith("kotlin/time/Duration") && mname.matches(".*_[A-Za-z0-9]{7}")) {
+                            int cut = mname.length() - 8;
+                            mname = mname.substring(0, cut) + "-" + mname.substring(cut + 1);
                             rewritten++;
                             changed[0] = true;
                         }

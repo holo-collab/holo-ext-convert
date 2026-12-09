@@ -85,6 +85,47 @@ def cmd_contract(S, a):
     return 0 if all(r["ok"] for r in res.values()) else 1
 
 
+def cmd_contract_all(S, a):
+    """The offline contract run on every module of a converted folder (index.json), a few at a time. Writes one JSON line
+    per module to --out and prints how many passed each check, with the failure texts that came up most."""
+    from concurrent.futures import ThreadPoolExecutor
+    from collections import Counter, defaultdict
+    from . import contract
+    folder = Path(a.folder)
+    entries = json.loads((folder / "index.json").read_text())["extensions"]
+
+    def one(e):
+        langs = [x["lang"] for x in e.get("sources", [])]
+        lang = "en" if "en" in langs else (langs[0] if langs else e["lang"])
+        try:
+            run = contract.anime_run if e.get("kind") == "anime" else contract.contract_run
+            res = run(S.runner_bin(), folder / e["module"], lang, live=False)
+        except Exception as ex:
+            res = {"run": {"ok": False, "problems": [f"{type(ex).__name__}: {ex}"[:300]], "note": ""}}
+        return {"pkg": e["pkg"], "lang": lang, "kind": e.get("kind", "manga"), "results": res}
+
+    rows = []
+    with ThreadPoolExecutor(max_workers=max(1, min(a.jobs, 4))) as pool, open(a.out, "w") as out:
+        for r in pool.map(one, entries):
+            rows.append(r)
+            out.write(json.dumps(r, ensure_ascii=False) + "\n")
+            out.flush()
+    names = ["version", "sources", "filters", "filters_same_every_time", "search_without_filters", "search_with_filters", "settings", "setsetting", "cover"]
+    print(f"{len(rows)} modules")
+    groups = defaultdict(Counter)
+    for n in names:
+        have = [r for r in rows if n in r["results"]]
+        bad = [r for r in have if not r["results"][n]["ok"]]
+        print(f"  {n}: {len(have) - len(bad)} pass, {len(bad)} fail" + (f", {len(rows) - len(have)} not run" if len(have) != len(rows) else ""))
+        for r in bad:
+            groups[n][(r["results"][n]["problems"] or ["?"])[0][:110]] += 1
+    for n, c in groups.items():
+        print(f"failures of {n}:")
+        for text, k in c.most_common(6):
+            print(f"    {k} x {text}")
+    return 0
+
+
 def cmd_anime_check(S, a):
     """The anime chain (list, details, episodes, video list) against an anime module, each answer checked against the
     agreed format. Stops at the list of video addresses: nothing is downloaded or played."""
@@ -298,6 +339,11 @@ def main(argv=None):
     sp.add_argument("--query", default="a")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(fn=cmd_contract)
+    sp = sub.add_parser("contract-all", help="offline contract run on every module of a converted folder")
+    sp.add_argument("folder")
+    sp.add_argument("--out", required=True, help="file for one JSON line per module")
+    sp.add_argument("--jobs", type=int, default=3)
+    sp.set_defaults(fn=cmd_contract_all)
     sp = sub.add_parser("anime-check", help="run the anime chain (list, details, episodes, video list) against an anime module")
     sp.add_argument("module")
     sp.add_argument("--lang", default="en")

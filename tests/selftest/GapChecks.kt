@@ -51,6 +51,13 @@ fun gapChecks(c: Checks) {
         expect("url", "https://example.com/comic/a%20b/c%2Fd?k=v#top", u.toString())
         expect("clearQuery", "https://example.com/comic/a%20b/c%2Fd#top", u.buildUpon().clearQuery().build().toString())
     }
+    c.check("MediaMetadataRetriever answers unknown (null) for every key; kotlin.time.Duration names after the rewrite") {
+        val r = android.media.MediaMetadataRetriever()
+        r.setDataSource("https://example.invalid/v.mp4", HashMap<String, String>())
+        expect("duration", "null", (r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION) ?: "null"))
+        r.release()
+        expect("duration arithmetic", "2s", (kotlin.time.Duration.parse("5s") - kotlin.time.Duration.parse("3s")).toString())
+    }
     c.check("Uri readers: host, path, encodedPath, query, scheme, last segment, parameters") {
         val u = Uri.parse("https://user@www.example.com:8080/a%20b/c.html?x=1&y=a+b&y2=%E3%81%82#frag")
         expect("scheme", "https", u.scheme ?: "")

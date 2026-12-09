@@ -35,9 +35,15 @@ class Rewrite(unittest.TestCase):
         (base / "src/kotlin/Result.java").write_text(
             "package kotlin; public class Result { public static Object constructor_impl(Object o) { return o; } "
             "public static Result box_impl(Object o) { return null; } public static boolean other_impl_not(Object o) { return true; } }")
+        (base / "src/kotlin/time").mkdir(parents=True)
+        (base / "src/kotlin/time/Duration.java").write_text(
+            "package kotlin.time; public class Duration { public static long minus_LRDsOJo(long a, long b) { return a - b; } "
+            "public static boolean equals_impl0(long a, long b) { return a == b; } public static long plus_with_underscores(long a, long b) { return a + b; } "
+            "public static class Companion { public long getZERO_UwyO8pc() { return 0; } } }")
         (base / "src/x/Caller.java").write_text(
             "package x; public class Caller { public Object go() { okhttp3.CacheControl.Builder b = new okhttp3.CacheControl.Builder(); "
             "kotlin.Result.constructor_impl(b); kotlin.Result.box_impl(b); kotlin.Result.other_impl_not(b); "
+            "kotlin.time.Duration.minus_LRDsOJo(1, 2); kotlin.time.Duration.plus_with_underscores(1, 2); kotlin.time.Duration.equals_impl0(1, 2); new kotlin.time.Duration.Companion().getZERO_UwyO8pc(); "
             "return b.maxAge_LRDsOJo(5).keepMe_other(1); } }")
         (base / "classes").mkdir()
         subprocess.run(["javac", "-d", str(base / "classes")] + [str(p) for p in (base / "src").rglob("*.java")], check=True)
@@ -53,6 +59,10 @@ class Rewrite(unittest.TestCase):
         self.assertIn("kotlin/Result.\"constructor-impl\"", p)     # the same dex rename for kotlin.Result's functions
         self.assertIn("kotlin/Result.\"box-impl\"", p)
         self.assertNotIn("constructor_impl", p)
+        self.assertIn("kotlin/time/Duration.\"minus-LRDsOJo\"", p)       # and for kotlin.time.Duration (name + 7 characters)
+        self.assertIn("\"getZERO-UwyO8pc\"", p)
+        self.assertIn("plus_with_underscores", p)
+        self.assertIn("\"equals-impl0\"", p)                              # the "-impl0" form (equals of an inline class)
         self.assertIn("other_impl_not", p)
         shutil.rmtree(base, ignore_errors=True)
 
