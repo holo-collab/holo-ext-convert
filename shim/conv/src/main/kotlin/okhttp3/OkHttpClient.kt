@@ -30,6 +30,7 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
     private val sslSocketFactoryOrNull: javax.net.ssl.SSLSocketFactory? = builder.sslSocketFactory
     private val x509TrustManagerOrNull: javax.net.ssl.X509TrustManager? = builder.x509TrustManager
     private val hostnameVerifier: javax.net.ssl.HostnameVerifier = builder.hostnameVerifier
+    private val certificatePinner: CertificatePinner = builder.certificatePinner
     private val protocols: List<Protocol> = builder.protocols
 
     constructor() : this(Builder())
@@ -53,12 +54,14 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
     fun sslSocketFactory(): javax.net.ssl.SSLSocketFactory = sslSocketFactoryOrNull ?: javax.net.ssl.SSLContext.getDefault().socketFactory
     fun x509TrustManager(): javax.net.ssl.X509TrustManager? = x509TrustManagerOrNull ?: TrustedByTheApp
     fun hostnameVerifier(): javax.net.ssl.HostnameVerifier = hostnameVerifier
+    fun certificatePinner(): CertificatePinner = certificatePinner
     fun connectTimeoutMillis(): Int = 10_000
     fun readTimeoutMillis(): Int = 10_000
     fun writeTimeoutMillis(): Int = 10_000
     fun callTimeoutMillis(): Int = 0
 
     override fun newCall(request: Request): Call = ProbeCall(this, request)
+    open fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = throw IOException("WebSocket is not available in a module")
 
     open fun newBuilder(): Builder = Builder(this)
 
@@ -78,6 +81,7 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
         internal var sslSocketFactory: javax.net.ssl.SSLSocketFactory? = null
         internal var x509TrustManager: javax.net.ssl.X509TrustManager? = null
         internal var hostnameVerifier: javax.net.ssl.HostnameVerifier = AcceptedByTheApp
+        internal var certificatePinner: CertificatePinner = CertificatePinner.DEFAULT
         internal var protocols: List<Protocol> = listOf(Protocol.HTTP_2, Protocol.HTTP_1_1)
 
         constructor(client: OkHttpClient) : this() {
@@ -94,6 +98,7 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
             retryOnConnectionFailure = client.retryOnConnectionFailure()
             cache = client.cache()
             hostnameVerifier = client.hostnameVerifier()
+            certificatePinner = client.certificatePinner()
             protocols = client.protocols()
         }
 
@@ -128,6 +133,7 @@ open class OkHttpClient internal constructor(builder: Builder) : Call.Factory {
         fun socketFactory(f: javax.net.SocketFactory) = apply { }
         fun sslSocketFactory(f: javax.net.ssl.SSLSocketFactory, tm: javax.net.ssl.X509TrustManager) = apply { sslSocketFactory = f; x509TrustManager = tm }
         fun hostnameVerifier(v: javax.net.ssl.HostnameVerifier) = apply { hostnameVerifier = v }
+        fun certificatePinner(p: CertificatePinner) = apply { certificatePinner = p }
         fun protocols(p: List<Protocol>) = apply { protocols = p.toList() }
         fun eventListener(l: EventListener) = apply { }
         fun eventListenerFactory(f: EventListener.Factory) = apply { }

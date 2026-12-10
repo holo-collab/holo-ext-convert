@@ -82,4 +82,5 @@ fun runAll(sink: (String) -> Unit, only: Int = -1) {
     otherChecks(c)
     gapChecks(c)
     gapChecks2(c)
+    standInChecks(c)
 }

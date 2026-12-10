@@ -18,9 +18,12 @@ public class WebView extends android.view.View {
 
     public WebView(Context context) {}
 
+    public static ClassLoader getWebViewClassLoader() { return WebView.class.getClassLoader(); }
+
     public WebSettings getSettings() { return settings; }
     public void setWebViewClient(WebViewClient client) { this.client = client == null ? new WebViewClient() : client; }
     public WebViewClient getWebViewClient() { return client; }
+    public void setWebChromeClient(WebChromeClient client) {}
     public String getUrl() { return url; }
     public String getOriginalUrl() { return url; }
     public void stopLoading() {}

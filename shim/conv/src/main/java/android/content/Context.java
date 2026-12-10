@@ -7,7 +7,8 @@ public abstract class Context {
     /** The module has no system services: every lookup answers null. */
     public Object getSystemService(String name) { return null; }
     public final <T> T getSystemService(Class<T> c) { return null; }
-    public ClassLoader getClassLoader() { return null; }
+    public ClassLoader getClassLoader() { return Context.class.getClassLoader(); }
+    public android.content.res.Resources getResources() { return android.content.res.Resources.getSystem(); }
     /** There is no storage of the app's own to write to: the files folder is the root and nothing is created in it. */
     public java.io.File getFilesDir() { return new java.io.File("/"); }
     public java.io.File getCacheDir() { return new java.io.File("/"); }

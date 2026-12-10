@@ -1,0 +1,161 @@
+package selftest
+
+private object StandInMarker
+
+/** Checks for the Android UI, graphics/canvas/text, security/crypto, DexClassLoader, and OkHttp stand-ins. */
+fun standInChecks(c: Checks) {
+    c.check("Activity, Resources, Dialog, Window, FrameLayout, WebView and WebSettings stand-ins") {
+        val act = android.app.Activity()
+        if (act.isDestroyed || act.isFinishing) throw AssertionError("activity state")
+        val sysRes = android.content.res.Resources.getSystem()
+        val res = android.app.Application.instance.resources
+        expect("uiMode", "0", res.configuration.uiMode.toString())
+        val dm = res.displayMetrics
+        if (dm.widthPixels < 0 || dm.heightPixels < 0 || sysRes == null) throw AssertionError("metrics")
+
+        val spec = android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY)
+        if ((spec and android.view.View.MeasureSpec.EXACTLY) == 0) throw AssertionError("measureSpec")
+        val fl = android.widget.FrameLayout(android.app.Application.instance)
+        val wv = android.webkit.WebView(android.app.Application.instance)
+        fl.addView(wv, android.widget.FrameLayout.LayoutParams(10, 20, 1))
+        fl.removeView(wv)
+        wv.measure(spec, spec)
+        wv.layout(0, 0, 10, 20)
+        wv.layoutParams = android.view.ViewGroup.LayoutParams(10, 20)
+        wv.setBackgroundColor(0)
+        wv.importantForAccessibility = 2
+        wv.translationX = 1f
+        wv.translationY = 2f
+        if (wv.width < 0 || wv.height < 0) throw AssertionError("view size")
+
+        val dlg = android.app.Dialog(android.app.Application.instance, 0)
+        dlg.setContentView(fl)
+        val win = dlg.window!!
+        win.addFlags(1)
+        win.clearFlags(1)
+        win.setDimAmount(0.5f)
+        win.setLayout(100, 200)
+        win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        val attrs = win.attributes
+        attrs.alpha = 0f
+        win.attributes = attrs
+        dlg.setOnCancelListener {}
+        dlg.setOnDismissListener {}
+        dlg.show()
+        if (!dlg.isShowing) throw AssertionError("dialog not showing")
+        dlg.dismiss()
+        if (dlg.isShowing) throw AssertionError("dialog still showing")
+        if (dlg.context == null) throw AssertionError("dialog context null")
+
+        android.webkit.WebView.getWebViewClassLoader()
+        val ws = wv.settings
+        ws.domStorageEnabled = true
+        if (!ws.domStorageEnabled) throw AssertionError("domStorage")
+        ws.loadWithOverviewMode = true
+        if (!ws.loadWithOverviewMode) throw AssertionError("overview")
+        ws.useWideViewPort = true
+        if (!ws.useWideViewPort) throw AssertionError("wideViewPort")
+        ws.mixedContentMode = 2
+        expect("mixedContent", "2", ws.mixedContentMode.toString())
+        ws.blockNetworkImage = true
+        if (!ws.blockNetworkImage) throw AssertionError("blockNetImg")
+        wv.setWebChromeClient(object : android.webkit.WebChromeClient() {})
+        val msg = android.webkit.ConsoleMessage("hi", "src", 7, android.webkit.ConsoleMessage.MessageLevel.WARNING)
+        expect("console", "WARNING:7:hi@src", "${msg.messageLevel().name}:${msg.lineNumber()}:${msg.message()}@${msg.sourceId()}")
+        val detail = android.webkit.RenderProcessGoneDetail()
+        if (detail.didCrash()) throw AssertionError("didCrash")
+    }
+
+    c.check("Bitmap pixel backing, Canvas rect blitting, Point, Rect and text layout stand-ins") {
+        val pt = android.graphics.Point(3, 4)
+        expect("pt", "3,4", "${pt.x},${pt.y}")
+        val r = android.graphics.Rect()
+        r.set(1, 2, 11, 22)
+        expect("rect", "10x20 false 6.0,12.0", "${r.width()}x${r.height()} ${r.isEmpty} ${r.exactCenterX()},${r.exactCenterY()}")
+        val rf = android.graphics.RectF(0f, 0f, 5f, 6f)
+        expect("rectF", "5.0x6.0", "${rf.width()}x${rf.height()}")
+
+        val src = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        src.eraseColor(0x11223344)
+        src.setPixels(IntArray(4) { 0x55667788 }, 0, 2, 1, 1, 2, 2)
+        val dst = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        dst.eraseColor(0)
+        val canvas = android.graphics.Canvas(dst)
+        val s = canvas.save()
+        canvas.translate(1f, 1f)
+        canvas.drawBitmap(src, android.graphics.Rect(1, 1, 3, 3), android.graphics.Rect(0, 0, 2, 2), android.graphics.Paint())
+        canvas.restore()
+        expect("save", s.toString(), canvas.save().toString())
+
+        val got = IntArray(4)
+        dst.getPixels(got, 0, 2, 1, 1, 2, 2)
+        expect("blit", "55667788", Integer.toHexString(got[0]))
+        val crop = android.graphics.Bitmap.createBitmap(dst, 1, 1, 2, 2)
+        expect("crop", "2x2", "${crop.width}x${crop.height}")
+        val copied = crop.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        val one = IntArray(1)
+        copied.getPixels(one, 0, 1, 0, 0, 1, 1)
+        expect("copy", "55667788", Integer.toHexString(one[0]))
+        try {
+            src.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, java.io.ByteArrayOutputStream())
+            throw AssertionError("compress should fail")
+        } catch (_: UnsupportedOperationException) {}
+        try {
+            android.graphics.BitmapFactory.decodeStream(java.io.ByteArrayInputStream(byteArrayOf(1, 2)))
+            throw AssertionError("decodeStream should fail")
+        } catch (_: UnsupportedOperationException) {}
+        src.recycle()
+        dst.recycle()
+
+        val tp = android.text.TextPaint().apply {
+            color = -16777216
+            textSize = 24f
+            isAntiAlias = true
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val span = object : android.text.style.MetricAffectingSpan() {
+            override fun updateMeasureState(p: android.text.TextPaint) {}
+            override fun updateDrawState(tp2: android.text.TextPaint) {}
+        }
+        val ss = android.text.SpannableString("hello world")
+        ss.setSpan(span, 0, 5, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val layout = android.text.StaticLayout(ss, tp, 200, android.text.Layout.Alignment.ALIGN_NORMAL, 1.0f, 0f, true)
+        if (layout.height <= 0) throw AssertionError("layout height")
+        layout.draw(canvas)
+    }
+
+    c.check("DexClassLoader, Signature/OAEP crypto stand-ins and OkHttp certificatePinner/newWebSocket") {
+        try {
+            dalvik.system.DexClassLoader("a.dex", "opt", null, StandInMarker::class.java.classLoader)
+            throw AssertionError("DexClassLoader should fail")
+        } catch (_: UnsupportedOperationException) {}
+
+        val sig = java.security.Signature.getInstance("SHA256withECDSA")
+        try {
+            sig.update(byteArrayOf(1, 2, 3))
+            sig.sign()
+            throw AssertionError("sign without init should fail")
+        } catch (_: java.security.GeneralSecurityException) {}
+
+        val oaep = javax.crypto.spec.OAEPParameterSpec(
+            "SHA-256",
+            "MGF1",
+            java.security.spec.MGF1ParameterSpec.SHA256,
+            javax.crypto.spec.PSource.PSpecified.DEFAULT
+        )
+        expect("oaep", "SHA-256", oaep.digestAlgorithm)
+
+        val pinner = okhttp3.CertificatePinner.Builder()
+            .add("example.com", "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+            .build()
+        val client = okhttp3.OkHttpClient.Builder().certificatePinner(pinner).build()
+        if (client.certificatePinner() !== pinner) throw AssertionError("certificatePinner mismatch")
+        try {
+            client.newWebSocket(
+                okhttp3.Request.Builder().url("https://example.com").build(),
+                object : okhttp3.WebSocketListener() {}
+            )
+            throw AssertionError("newWebSocket should fail")
+        } catch (_: java.io.IOException) {}
+    }
+}
