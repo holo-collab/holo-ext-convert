@@ -127,15 +127,17 @@ def main():
     tags = [a.tag if i == 0 else f"{a.tag}-{i + 1}" for i in range(len(chunks))]
     gh_base = f"https://github.com/{a.owner}/{a.repo_name}/releases/download"
 
-    def listing(address_of):
-        return {"format": "holo-wasm-extensions", "version": 1, "name": "Converted extensions",
-                "extensions": [dict(e, module=address_of(e, ci)) for ci, ch in enumerate(chunks) for e in ch]}
+    def listing(address_of, adult=False):
+        # The default list holds only general-audience entries; the adult ones go to their own file.
+        return {"format": "holo-wasm-extensions", "version": 1, "name": "Converted extensions (adult)" if adult else "Converted extensions",
+                "extensions": [dict(e, module=address_of(e, ci)) for ci, ch in enumerate(chunks) for e in ch if bool(e.get("nsfw")) == adult]}
 
     def address(e, ci):
         return (a.base_url.rstrip("/") + "/" + e["module"]) if a.base_url else f"{gh_base}/{tags[ci]}/{e['module']}"
 
-    with open(os.path.join(repo_dir, "index.json"), "w") as f:
-        json.dump(listing(address), f, indent=1, ensure_ascii=False)
+    for fn, adult in (("index.json", False), ("index-adult.json", True)):
+        with open(os.path.join(repo_dir, fn), "w") as f:
+            json.dump(listing(address, adult), f, indent=1, ensure_ascii=False)
     template = open(os.path.join(ROOT, "RELEASE-NOTES.template.md")).read()
     for ci, ch in enumerate(chunks):
         rows = "\n".join(f"| {e['module']} | {e['name']} | {e['pkg']} | {e['upstream_version']} | {e.get('kind') or 'manga'} | {'yes' if e.get('nsfw') else 'no'} |" for e in ch)
@@ -144,8 +146,11 @@ def main():
         open(os.path.join(stage, f"release-notes-{tags[ci]}.md"), "w").write(notes)
 
     # checks on what was written: every listed file exists with the listed size and checksum
-    index = json.load(open(os.path.join(repo_dir, "index.json")))
-    for e in index["extensions"]:
+    both = [json.load(open(os.path.join(repo_dir, fn)))["extensions"] for fn in ("index.json", "index-adult.json")]
+    if any(e.get("nsfw") for e in both[0]) or not all(e.get("nsfw") for e in both[1]) or len(both[0]) + len(both[1]) != len(out_entries):
+        print("CHECK FAILED: the default list must hold only general-audience entries, the adult list only adult ones", file=sys.stderr)
+        return 4
+    for e in both[0] + both[1]:
         p = os.path.join(assets, os.path.basename(e["module"]))
         if not os.path.isfile(p) or sha256(p) != e["sha256"] or os.path.getsize(p) != e["size"]:
             print(f"CHECK FAILED: {e['pkg']}", file=sys.stderr)
@@ -157,9 +162,10 @@ def main():
         os.makedirs(m, exist_ok=True)
         for fn in os.listdir(assets):
             shutil.copyfile(os.path.join(assets, fn), os.path.join(m, fn))
-        with open(os.path.join(m, "index.json"), "w") as f:
-            json.dump(listing(lambda e, ci: e["module"]), f, indent=1, ensure_ascii=False)
-        print(f"mirror tree written to {m} (index.json has relative addresses)")
+        for fn, adult in (("index.json", False), ("index-adult.json", True)):
+            with open(os.path.join(m, fn), "w") as f:
+                json.dump(listing(lambda e, ci: e["module"], adult), f, indent=1, ensure_ascii=False)
+        print(f"mirror tree written to {m} (the lists have relative addresses)")
 
     # the commands
     repo = f"{a.owner}/{a.repo_name}"
@@ -174,7 +180,9 @@ def main():
         ["git", "worktree", "add", "--detach", os.path.join(stage, "repo-branch")],
         ["git", "-C", os.path.join(stage, "repo-branch"), "switch", "--orphan", "repo"],
         ["cp", os.path.join(repo_dir, "index.json"), os.path.join(stage, "repo-branch", "index.json")],
-        ["git", "-C", os.path.join(stage, "repo-branch"), "add", "index.json"],
+        # The adult list is staged too; whether it is published at all is the owner's decision (leave it out of the branch to not).
+        ["cp", os.path.join(repo_dir, "index-adult.json"), os.path.join(stage, "repo-branch", "index-adult.json")],
+        ["git", "-C", os.path.join(stage, "repo-branch"), "add", "index.json", "index-adult.json"],
         ["git", "-C", os.path.join(stage, "repo-branch"), "commit", "-m", "Update the list"],
         ["git", "-C", os.path.join(stage, "repo-branch"), "push", "origin", "repo"],
     ]
