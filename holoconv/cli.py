@@ -1,4 +1,5 @@
 import argparse
+import os
 import json
 import sys
 import time
@@ -243,7 +244,7 @@ def cmd_convert_all(S, a):
     out_repo.mkdir(parents=True, exist_ok=True)
     st = State(out_repo)
     todo = select(S, exts, a, st)
-    jobs = min(a.jobs or S.jobs, 6)
+    jobs = min(a.jobs or S.jobs, int(os.environ.get("HOLO_MAX_JOBS", "6")))
     print(f"{len(exts)} listed, {len(todo)} to convert, {jobs} at a time", flush=True)
     deadline = time.time() + a.max_minutes * 60 if a.max_minutes else None
     t0 = time.time()
