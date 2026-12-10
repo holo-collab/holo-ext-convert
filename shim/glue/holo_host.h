@@ -5,6 +5,7 @@
 
 #define HOLO_IMPORT(n) __attribute__((import_module("holo"), import_name(#n)))
 
+HOLO_IMPORT(js_eval) int32_t holo_js_eval(void* req, int32_t len);
 HOLO_IMPORT(http) int32_t holo_http(void* req, int32_t len);
 HOLO_IMPORT(take) void holo_take(void* dst, int32_t len);
 HOLO_IMPORT(pref_get) int32_t holo_pref_get(void* key, int32_t len);

@@ -143,7 +143,7 @@ def contract(S, wasm):
     s = C.Session(S.runner_bin(), wasm)
     try:
         a, e = s.ask("version")
-        ok("version is 3", (a or "").strip() == "3", f"{a!r} {e}")
+        ok("version is 4", (a or "").strip() == "4", f"{a!r} {e}")
         a, e = s.ask("sources")
         f = (a or "").split("\n")[0].split("\t")
         ok("sources line has the settings flag", len(f) == 6 and f[5] == "true", f"{a!r} {e}")
@@ -243,7 +243,7 @@ def anime(S, log, wasm=None):
     s = C.Session(S.runner_bin(), wasm)
     try:
         a, e = s.ask("version")
-        ok("version", (a or "").strip() == "3", f"{a!r} {e}")
+        ok("version", (a or "").strip() == "4", f"{a!r} {e}")
         a, e = s.ask("sources")
         want = "2\ten\tanimetest\ttrue\thttps://animetest.invalid\ttrue\tanime\n"
         ok("sources line: seven fields, the seventh is anime, settings true", a == want, f"{a!r} {e}")
@@ -273,9 +273,12 @@ def anime(S, log, wasm=None):
                    "{\"a\":1,\"b\":[1,\"x\",null],\"c\":{\"d\":true,\"e\":2.5},\"s\":\"q\\\\\"t\"}", "bad json: JSONException", "missing: No value for nope", "[1,2,[3]]"], f"{got} {err}")
         got, err = rows_of(96)
         ok("UUID.nameUUIDFromBytes (version 3, MD5 of the name)", got == ["5d41402a-bc4b-3a76-b971-9d911017c592"], f"{got} {err}")
+        got, err = rows_of(90)
+        ok("Rhino VidGuard: host-backed scope, object and JSON result, exit cleanup",
+           got == ["object true", "json {\"sig\":42}", "calls 2", "exited true"], f"{got} {err}")
         got, err = rows_of(95)
-        ok("QuickJs: refuses without the app's call; with a test double the results come back typed",
-           got == ["refused: js_eval is not available: the app does not run scripts for modules yet", "int 3 Integer", "str abc String", "arr 3 Integer String null", "map 1 Integer", "dbl 1.5 Double",
+        ok("QuickJs: host refusal and typed results",
+           got == ["refused: host refused", "int 3 Integer", "str abc String", "arr 3 Integer String null", "map 1 Integer", "dbl 1.5 Double",
                    "err boom"], f"{got} {err}")
         a, e = s.ask("popular en 3")
         ok("popular last page has no next", (a or "").startswith("hasNextPage\tfalse\n"), f"{a!r} {e}")

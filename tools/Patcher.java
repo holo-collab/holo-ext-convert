@@ -71,6 +71,9 @@ public class Patcher {
      */
     static final Map<String, String> CLASS_MAP = new HashMap<>();
     static {
+        // Hoster scripts run in the app; bundled Rhino must not retain its own interpreter.
+        for (String name : new String[] {"Context", "Scriptable", "ScriptableObject", "NativeObject", "NativeJSON"})
+            CLASS_MAP.put("org/mozilla/javascript/" + name, "probe/rhino/" + name);
         // TeaVM's SecureRandom is seeded from the clock and drags in browser classes; the stand-in asks the host.
         CLASS_MAP.put("java/security/SecureRandom", "probe/holo/java/security/SecureRandom");
         // No thread groups in a module; a plain class so that code which makes one still loads.
@@ -107,6 +110,9 @@ public class Patcher {
                 ZipEntry e = en.nextElement();
                 if (e.isDirectory()) continue;
                 String n = e.getName();
+                // All external references are remapped to the small host-facing API. Keeping these
+                // definitions would shadow that API or pull the interpreter back into the module.
+                if (n.startsWith("org/mozilla/javascript/")) continue;
                 // Signatures no longer match rewritten classes.
                 if (n.startsWith("META-INF/") && (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC") || n.equals("META-INF/MANIFEST.MF"))) continue;
                 byte[] bytes;

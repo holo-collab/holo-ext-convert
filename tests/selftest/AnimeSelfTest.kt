@@ -64,7 +64,7 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
 
     override suspend fun getPopularAnime(page: Int): AnimesPage {
         if (page == 99) touchHost()
-        if (page in 91..97) return gapRows(page)
+        if (page in 90..97) return gapRows(page)
         return popular(page)
     }
 
@@ -72,6 +72,28 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
     private fun gapRows(page: Int): AnimesPage {
         val rows = ArrayList<String>()
         when (page) {
+            90 -> {
+                var calls = 0
+                probe.JsHost.engine = probe.JsEngine { script, _ ->
+                    calls++
+                    check(script.contains("window") && script.contains("svg"))
+                    "{\"ok\":true,\"value\":[false,{\"sig\":42}]}"
+                }
+                val cx = probe.rhino.Context.enter()
+                try {
+                    val scope = cx.initSafeStandardObjects()
+                    scope.put("window", scope, scope)
+                    cx.evaluateString(scope, "window.svg={sig:42}", "JavaScript", 1, null)
+                    val value = scope.get("svg", scope)
+                    rows.add("object ${value is probe.rhino.NativeObject}")
+                    rows.add("json ${probe.rhino.NativeJSON.stringify(cx, scope, value, null, null)}")
+                    rows.add("calls $calls")
+                } finally {
+                    probe.rhino.Context.exit()
+                    probe.JsHost.engine = null
+                }
+                rows.add("exited ${probe.rhino.Context.getCurrentContext() == null}")
+            }
             97 -> {
                 val s = java.net.ServerSocket()
                 s.reuseAddress = true
@@ -170,6 +192,7 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
             }
             96 -> rows.add(java.util.UUID.nameUUIDFromBytes("hello".toByteArray()).toString())
             95 -> {
+                probe.JsHost.engine = probe.JsEngine { _, _ -> "{\"ok\":false,\"error\":\"host refused\"}" }
                 try { app.cash.quickjs.QuickJs.create().use { it.evaluate("1+2") } } catch (e: app.cash.quickjs.QuickJsException) { rows.add("refused: ${e.message}") }
                 probe.JsHost.engine = probe.JsEngine { script, _ ->
                     when (script) {

@@ -210,7 +210,7 @@ object Runner {
         val parts = cmd.split(' ', limit = 3)
         val out = StringBuilder()
         when (parts[0]) {
-            "version" -> out.append("3\n")
+            "version" -> out.append("4\n")
             "sources" -> sources.forEach {
                 val site = (it as? eu.kanade.tachiyomi.source.online.HttpSource)?.let { s -> runCatching { s.baseUrl }.getOrNull() } ?: ""
                 out.append(it.id).append('\t').append(it.lang).append('\t').append(esc(it.name)).append('\t').append(it.supportsLatest).append('\t').append(esc(site)).append('\t').append(Contract.hasSettings(it)).append('\n')

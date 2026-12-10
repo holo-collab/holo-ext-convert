@@ -1,8 +1,6 @@
 package app.cash.quickjs;
 
-/** The QuickJS wrapper extensions use to run a script from a page. A module has no script engine of its own: evaluate
- *  hands the script to probe.JsHost, which asks the app (the proposed js_eval host call) or, until the app has it,
- *  fails with a clear text that shows up in the check runs. */
+/** The upstream wrapper delegates script evaluation to the app host. */
 public class QuickJs implements java.io.Closeable {
     private boolean closed;
 

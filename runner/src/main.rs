@@ -124,6 +124,8 @@ fn main() {
         prefs: Prefs::load(prefs_file.clone()),
         thread_stack: 16 << 20,
         max_sleep: Duration::from_secs(10),
+        js: Some(Arc::new(holo_ext_wasm::js::quickjs::QuickJsEngine)),
+        js_limits: Default::default(),
     };
     let t0 = Instant::now();
     let inst = match Instance::start(setup) {

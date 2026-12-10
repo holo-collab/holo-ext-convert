@@ -13,7 +13,7 @@ from .repos import REPOS, Ext
 from .settings import ROOT
 from .util import StepFailed, download, rmtree, run, sha256_file
 
-RUNTIME = 3          # the command set the module answers (the app's engine.rs); 3 adds filters, filtered search, settings, setsetting
+RUNTIME = 4          # optional script evaluation through the app host
 BUILD = "exnref"     # exception encoding (the app's interpreter runs this one)
 
 

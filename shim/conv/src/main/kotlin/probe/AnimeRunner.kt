@@ -200,7 +200,7 @@ object AnimeRunner {
         val parts = cmd.split(' ', limit = 3)
         val out = StringBuilder()
         when (parts[0]) {
-            "version" -> out.append("3\n")
+            "version" -> out.append("4\n")
             "sources" -> sources.forEach {
                 val site = (it as? AnimeHttpSource)?.let { s -> runCatching { s.baseUrl }.getOrNull() } ?: ""
                 val latest = (it as? AnimeCatalogueSource)?.supportsLatest ?: false
