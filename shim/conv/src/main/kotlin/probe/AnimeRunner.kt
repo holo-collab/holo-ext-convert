@@ -247,7 +247,9 @@ object AnimeRunner {
             }
             "details" -> {
                 val a = runSync { source(parts[1]).getAnimeDetails(animeWithUrl(parts[2])) }
-                out.append("title\t").append(esc(a.title)).append('\n')
+                // An extension may answer with only the fields it fills in (the app keeps the title it already has):
+                // reading a title it never set is "not there", not an error.
+                out.append("title\t").append(esc(try { a.title } catch (e: UninitializedPropertyAccessException) { "" })).append('\n')
                 out.append("author\t").append(esc(a.author)).append('\n')
                 out.append("artist\t").append(esc(a.artist)).append('\n')
                 out.append("status\t").append(a.status).append('\n')

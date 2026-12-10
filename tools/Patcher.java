@@ -78,6 +78,7 @@ public class Patcher {
         CLASS_MAP.put("javax/lang/model/SourceVersion", "probe/holo/javax/lang/model/SourceVersion");
         CLASS_MAP.put("java/lang/ThreadGroup", "probe/holo/java/lang/ThreadGroup");
         // Key pairs: names only (generating one fails with a clear text).
+        CLASS_MAP.put("java/text/StringCharacterIterator", "probe/holo/java/text/StringCharacterIterator");
         CLASS_MAP.put("java/security/KeyPair", "probe/holo/java/security/KeyPair");
         CLASS_MAP.put("java/security/KeyPairGenerator", "probe/holo/java/security/KeyPairGenerator");
     }

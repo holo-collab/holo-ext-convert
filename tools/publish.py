@@ -72,13 +72,22 @@ def main():
     ap.add_argument("--mirror-dir", help="also write a tree for another host: index.json with relative addresses next to the files")
     ap.add_argument("--exclude-file", default=os.path.join(ROOT, "tools", "publish-excluded.txt"),
                     help="package names (one per line) left out, for example when their licence does not allow it")
+    ap.add_argument("--dead-file", default=os.path.join(ROOT, "tools", "publish-dead.txt"),
+                    help="package names (then '  # what was seen') of sources that did not answer: left out of the lists and named in dead.md")
     ap.add_argument("--really", action="store_true", help="run the upload commands (otherwise they are only printed)")
     a = ap.parse_args()
 
     folders = a.src or [os.path.join(ROOT, "out", "keiyoushi"), os.path.join(ROOT, "out", "yuzono")]
     excluded = set()
     if os.path.isfile(a.exclude_file):
-        excluded = {l.strip() for l in open(a.exclude_file) if l.strip() and not l.startswith("#")}
+        excluded = {l.split("#")[0].strip() for l in open(a.exclude_file) if l.split("#")[0].strip()}
+    dead = {}
+    if os.path.isfile(a.dead_file):
+        for l in open(a.dead_file):
+            pkg, _, why = l.partition("#")
+            if pkg.strip() and not l.startswith("#"):
+                dead[pkg.strip()] = why.strip()
+    excluded |= set(dead)
     entries, problems = load_sources(folders, excluded)
     if problems:
         print("\n".join(problems), file=sys.stderr)
@@ -90,6 +99,10 @@ def main():
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
 
+    if dead:
+        with open(os.path.join(stage, "dead.md"), "w") as f:
+            f.write("# Left out: sources that did not answer\n\nNot published in the lists. One pass is a hint, not proof.\n\n")
+            f.write("\n".join(f"- {k}: {v}" for k, v in sorted(dead.items())) + "\n")
     out_entries, errors = [], []
     for n, e in enumerate(sorted(entries, key=lambda x: (x["_repo"], x["pkg"]))):
         src = os.path.join(e["_dir"], e["module"])

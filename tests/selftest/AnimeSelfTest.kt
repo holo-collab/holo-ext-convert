@@ -64,7 +64,7 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
 
     override suspend fun getPopularAnime(page: Int): AnimesPage {
         if (page == 99) touchHost()
-        if (page in 92..97) return gapRows(page)
+        if (page in 91..97) return gapRows(page)
         return popular(page)
     }
 
@@ -147,6 +147,26 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
                 try { org.json.JSONObject("{broken"); rows.add("no error") } catch (e: org.json.JSONException) { rows.add("bad json: JSONException") }
                 try { o.getString("nope"); rows.add("no error") } catch (e: org.json.JSONException) { rows.add("missing: ${e.message}") }
                 rows.add(org.json.JSONArray("[1,2,[3]]").toString())
+            }
+            91 -> {
+                val bi = android.icu.text.BreakIterator.getWordInstance()
+                bi.setText(java.text.StringCharacterIterator("ab 12,"))
+                val parts = StringBuilder()
+                var start = bi.first()
+                var end = bi.next()
+                while (end != android.icu.text.BreakIterator.DONE) {
+                    parts.append("[").append("ab 12,".substring(start, end)).append(":").append(bi.ruleStatus).append("]")
+                    start = end
+                    end = bi.next()
+                }
+                rows.add("words $parts")
+                rows.add("norm " + android.icu.text.Normalizer2.getNFKCCasefoldInstance().normalize("\uFF21\uFF22c\u00A0\uFF38"))
+                val coll = android.icu.text.Collator.getInstance() as android.icu.text.RuleBasedCollator
+                coll.strength = android.icu.text.Collator.PRIMARY
+                val search = android.icu.text.StringSearch("bc", java.text.StringCharacterIterator("ABCbc"), coll)
+                rows.add("search ${search.first()} ${search.next()} ${search.next()} cmp ${coll.compare("a", "A")}")
+                val it = java.text.StringCharacterIterator("xy")
+                rows.add("iter ${it.first()}${it.next()}${if (it.next() == java.text.CharacterIterator.DONE) "done" else "more"}")
             }
             96 -> rows.add(java.util.UUID.nameUUIDFromBytes("hello".toByteArray()).toString())
             95 -> {
