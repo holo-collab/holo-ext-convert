@@ -35,7 +35,12 @@ public final class WebViewHost {
         String site = u.indexOf('/', 8) < 0 ? u : u.substring(0, u.indexOf('/', 8));
         if (!asked.add(site.toLowerCase())) return new IllegalStateException(UNAVAILABLE);
         challengeUrl = u;
-        return new IllegalStateException("HOLO_BROWSER_CHALLENGE " + JsHostJson.write(u));
+        return tagged(u);
+    }
+
+    /** The error the app turns into its browser-check card. */
+    public static IllegalStateException tagged(String url) {
+        return new IllegalStateException("HOLO_BROWSER_CHALLENGE " + JsHostJson.write(url));
     }
 
     public static void load(android.webkit.WebView view, String url, Map<String, String> headers, String userAgent, android.webkit.WebViewClient client) {
