@@ -20,7 +20,6 @@ eu.kanade.tachiyomi.animeextension.es.lamovie  # error: host: network error for 
 eu.kanade.tachiyomi.animeextension.es.tiodonghua  # error: host: network error for <address>
 eu.kanade.tachiyomi.animeextension.fr.animevostfr  # error: host: network error for <address>
 eu.kanade.tachiyomi.animeextension.fr.empirestreaming  # error: host: network error for <address>
-eu.kanade.tachiyomi.animeextension.fr.jetanime  # error: HTTP error 500
 eu.kanade.tachiyomi.animeextension.fr.mykdrama  # error: host: network error for <address>
 eu.kanade.tachiyomi.animeextension.fr.otakufr  # error: HTTP error 522
 eu.kanade.tachiyomi.animeextension.fr.voircartoon  # error: host: network error for <address>

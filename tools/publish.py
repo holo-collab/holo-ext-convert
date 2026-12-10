@@ -58,6 +58,23 @@ def load_sources(folders, excluded):
     return entries, problems
 
 
+def origin_has_branch(branch, query_remote=False):
+    """True when `origin/<branch>` already exists; checks local refs in dry-run unless `origin` is local or `query_remote` is set."""
+    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}"],
+                       capture_output=True, text=True)
+    if r.returncode == 0 and not query_remote:
+        return True
+    remote = subprocess.run(["git", "config", "--get", "remote.origin.url"], capture_output=True, text=True)
+    url = remote.stdout.strip()
+    if not url:
+        return False
+    if query_remote or os.path.isdir(url):
+        ls = subprocess.run(["git", "ls-remote", "--exit-code", "--heads", "origin", branch],
+                            capture_output=True, text=True)
+        return ls.returncode == 0
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--src", action="append", help="a converted folder with index.json (default: out/keiyoushi and out/yuzono)")
@@ -189,15 +206,28 @@ def main():
                      "--notes-file", os.path.join(stage, f"release-notes-{tags[ci]}.md")])
         for i in range(0, len(files), 40):
             cmds.append(["gh", "release", "upload", tags[ci], "--repo", repo, "--clobber"] + files[i:i + 40])
+    wt = os.path.join(stage, "repo-branch")
+    shutil.rmtree(wt, ignore_errors=True)
+    has_repo = origin_has_branch("repo", query_remote=a.really)
+    cmds += [["git", "worktree", "prune"]]
+    if has_repo:
+        cmds += [
+            ["git", "fetch", "origin", "repo"],
+            ["git", "worktree", "add", "--detach", wt, "FETCH_HEAD"],
+        ]
+    else:
+        cmds += [
+            ["git", "worktree", "add", "--detach", wt],
+            ["git", "-C", wt, "switch", "--orphan", "repo"],
+        ]
     cmds += [
-        ["git", "worktree", "add", "--detach", os.path.join(stage, "repo-branch")],
-        ["git", "-C", os.path.join(stage, "repo-branch"), "switch", "--orphan", "repo"],
-        ["cp", os.path.join(repo_dir, "index.json"), os.path.join(stage, "repo-branch", "index.json")],
+        ["cp", os.path.join(repo_dir, "index.json"), os.path.join(wt, "index.json")],
         # The adult list is staged too; whether it is published at all is the owner's decision (leave it out of the branch to not).
-        ["cp", os.path.join(repo_dir, "index-adult.json"), os.path.join(stage, "repo-branch", "index-adult.json")],
-        ["git", "-C", os.path.join(stage, "repo-branch"), "add", "index.json", "index-adult.json"],
-        ["git", "-C", os.path.join(stage, "repo-branch"), "commit", "-m", "Update the list"],
-        ["git", "-C", os.path.join(stage, "repo-branch"), "push", "origin", "repo"],
+        ["cp", os.path.join(repo_dir, "index-adult.json"), os.path.join(wt, "index-adult.json")],
+        ["git", "-C", wt, "add", "index.json", "index-adult.json"],
+        ["git", "-C", wt, "commit", "-m", "Update the list"],
+        ["git", "-C", wt, "push", "origin", "HEAD:refs/heads/repo"],
+        ["git", "worktree", "remove", "--force", wt],
     ]
     print("\nCommands " + ("(RUNNING them)" if a.really else "(dry run: these are only printed)") + ":")
     for c in cmds:
