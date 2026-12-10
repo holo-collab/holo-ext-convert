@@ -24,10 +24,14 @@ def dex_to_jar(S, apk, jar, log):
         raise StepFailed("timeout", f"dex2jar took more than {S.t_dex2jar} s")
     if rc != 0 or not Path(jar).exists():
         raise StepFailed("dex2jar", tail(out, 6))
-    # dex2jar does not copy the manifest; keep it next to the classes for the entry class lookup.
+    # dex2jar drops non-code entries; keep the manifest and assets/ next to the classes.
     with zipfile.ZipFile(apk) as za, zipfile.ZipFile(jar, "a") as zj:
-        if "AndroidManifest.xml" not in zj.namelist():
+        existing = set(zj.namelist())
+        if "AndroidManifest.xml" not in existing:
             zj.writestr("AndroidManifest.xml", za.read("AndroidManifest.xml"))
+        for name in za.namelist():
+            if name.startswith("assets/") and not name.endswith("/") and name not in existing:
+                zj.writestr(name, za.read(name))
 
 
 def prepare(S, jar, bdir, log, anime=False):

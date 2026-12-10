@@ -14,6 +14,22 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("[{}] {}", r.level(), r.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
+static LOGGER: StderrLog = StderrLog;
+
 struct Offline;
 
 impl Net for Offline {
@@ -80,6 +96,10 @@ fn verify_index(path: &str) {
 }
 
 fn main() {
+    if std::env::var_os("HOLO_LOG").is_some() {
+        let _ = log::set_logger(&LOGGER);
+        log::set_max_level(log::LevelFilter::Debug);
+    }
     let mut args = std::env::args().skip(1);
     if std::env::args().nth(1).as_deref() == Some("--verify-index") {
         return verify_index(&std::env::args().nth(2).unwrap_or_default());

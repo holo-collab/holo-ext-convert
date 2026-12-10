@@ -11,10 +11,15 @@ sed -i 's/^        mprotect(address, size, PROT_NONE);$/        (void) address; 
 sed -i 's/^#include <pwd.h>$//; s/^#include <utime.h>$//' file.c
 sed -i 's/struct passwd \*pw = getpwuid(getuid());/const char* homedir = "\/";/; s/teavm_mbToChar16(pw->pw_dir, &length)/teavm_mbToChar16((char*) homedir, \&length)/' file.c
 sed -i 's/^    struct utimbuf newTime;$/    return 0; struct { long actime, modtime; } newTime;/; s/^    return utime(mbName, &newTime) == 0;$//' file.c
+# TeaVM 0.17.1 checks isPrimitive(arrayClass) instead of isPrimitive(arrayClass->itemType) in Object.clone,
+# overflowing byte[]/boolean[]/short[]/char[] clones and truncating long[]/double[] clones.
+if [ -f c/j/l/Object.c ]; then
+  sed -i 's/meth_otr_RuntimeClass_isPrimitive(\(teavm_local_[0-9]*\)) ? TEAVM_FIELD(TEAVM_FIELD(\1, TeaVM_Class, itemType)/meth_otr_RuntimeClass_isPrimitive(TEAVM_FIELD(\1, TeaVM_Class, itemType)) ? TEAVM_FIELD(TEAVM_FIELD(\1, TeaVM_Class, itemType)/g' c/j/l/Object.c
+fi
 
 FLAGS="--target=wasm32-wasip1 --sysroot=$SDK/share/wasi-sysroot"
 "$SDK/bin/clang" $FLAGS $OPT \
-  -std=gnu23 -fwrapv -DHOLO_WASM=1 -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_MMAN \
+  -std=gnu23 -fwrapv -fno-strict-aliasing -DHOLO_WASM=1 -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_MMAN \
   -mllvm -wasm-enable-sjlj -mllvm -wasm-use-legacy-eh=false -fwasm-exceptions \
   -Wno-everything -ffile-prefix-map="$SRC"=src -I"$GLUE" \
   -c all.c -o all.o

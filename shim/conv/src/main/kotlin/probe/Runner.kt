@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Delay
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.async
@@ -36,6 +37,20 @@ class LoopDispatcher : CoroutineDispatcher(), Delay {
         if (timeMillis > 0) Host.sleep(timeMillis)
         queue.addLast(Runnable { continuation.resume(Unit) { _, _, _ -> } })
     }
+    override fun invokeOnTimeout(timeMillis: Long, block: Runnable, context: CoroutineContext): DisposableHandle =
+        DisposableHandle { }
+}
+
+/** Immediate single-thread dispatcher for Dispatchers.IO and Dispatchers.Default, implementing Delay so withTimeoutOrNull stays single-threaded. */
+object ImmediateDispatcher : CoroutineDispatcher(), Delay {
+    override fun isDispatchNeeded(context: CoroutineContext): Boolean = false
+    override fun dispatch(context: CoroutineContext, block: Runnable) { block.run() }
+    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
+        if (timeMillis > 0) Host.sleep(timeMillis)
+        continuation.resume(Unit) { _, _, _ -> }
+    }
+    override fun invokeOnTimeout(timeMillis: Long, block: Runnable, context: CoroutineContext): DisposableHandle =
+        DisposableHandle { }
 }
 
 fun <T> runSync(block: suspend CoroutineScope.() -> T): T {

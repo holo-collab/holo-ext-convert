@@ -23,7 +23,9 @@ def prepare(S, as_jar):
     (bdir / "jar-patched").mkdir(parents=True)
     (conv / "src/main/kotlin/probe/TypeTable.kt").write_text(
         "package probe\n\nobject TypeTable {\n    @JvmStatic fun superTypeArgument(c: Class<*>): java.lang.reflect.Type? = null\n}\n")
-    (conv / "src/main/resources/probe-resources.txt").write_text("\n")
+    (conv / "src/main/resources/assets").mkdir(parents=True, exist_ok=True)
+    (conv / "src/main/resources/assets/selftest.properties").write_text("greeting=hello-asset\n")
+    (conv / "src/main/resources/probe-resources.txt").write_text("assets/selftest.properties\n")
     set_entry(conv, as_jar is False)
     dst = conv / ("src/selftest/kotlin/selftest" if as_jar else "src/main/kotlin/selftest")
     dst.mkdir(parents=True)

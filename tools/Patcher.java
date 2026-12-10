@@ -53,9 +53,7 @@ public class Patcher {
         r("kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("java/lang/reflect/Method", "isDefault", "()Z", "methodIsDefault", "(Ljava/lang/reflect/Method;)Z");
         r("java/lang/Class", "getResource", "(Ljava/lang/String;)Ljava/net/URL;", "getResource", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/net/URL;");
-        // TeaVM's regex lacks \p{N} (its table says "N" where the lexer looks up "IsN"); the pattern text is fixed on the way in.
-        r("java/util/regex/Pattern", "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", "regexCompile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;");
-        r("java/util/regex/Pattern", "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", "regexCompile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;");
+        // Regex methods on java.lang.String: compile via probe.holo.java.util.regex.Pattern (RE2J with JDK fallback).
         r("java/lang/String", "matches", "(Ljava/lang/String;)Z", "regexMatches", "(Ljava/lang/String;Ljava/lang/String;)Z");
         r("java/lang/String", "replaceAll", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", "regexReplaceAll", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
         r("java/lang/String", "replaceFirst", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", "regexReplaceFirst", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
@@ -84,6 +82,10 @@ public class Patcher {
         CLASS_MAP.put("java/text/StringCharacterIterator", "probe/holo/java/text/StringCharacterIterator");
         CLASS_MAP.put("java/security/KeyPair", "probe/holo/java/security/KeyPair");
         CLASS_MAP.put("java/security/KeyPairGenerator", "probe/holo/java/security/KeyPairGenerator");
+        // Linear-time RE2J with JDK fallback (avoids stack overflow on long input in Java's recursive regex engine).
+        CLASS_MAP.put("java/util/regex/Pattern", "probe/holo/java/util/regex/Pattern");
+        CLASS_MAP.put("java/util/regex/Matcher", "probe/holo/java/util/regex/Matcher");
+        CLASS_MAP.put("java/util/regex/MatchResult", "probe/holo/java/util/regex/MatchResult");
     }
 
     static int rewritten;

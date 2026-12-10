@@ -61,30 +61,59 @@ public final class Compat {
         return sb.toString();
     }
 
-    public static java.util.regex.Pattern regexCompile(String re) { return java.util.regex.Pattern.compile(regexText(re)); }
-    public static java.util.regex.Pattern regexCompile(String re, int flags) { return java.util.regex.Pattern.compile(regexText(re), flags); }
-    public static boolean regexMatches(String s, String re) { return java.util.regex.Pattern.compile(regexText(re)).matcher(s).matches(); }
-    public static String regexReplaceAll(String s, String re, String with) { return java.util.regex.Pattern.compile(regexText(re)).matcher(s).replaceAll(with); }
-    public static String regexReplaceFirst(String s, String re, String with) { return java.util.regex.Pattern.compile(regexText(re)).matcher(s).replaceFirst(with); }
-    public static String[] regexSplit(String s, String re) { return java.util.regex.Pattern.compile(regexText(re)).split(s, 0); }
-    public static String[] regexSplit(String s, String re, int limit) { return java.util.regex.Pattern.compile(regexText(re)).split(s, limit); }
+    public static probe.holo.java.util.regex.Pattern regexCompile(String re) { return probe.holo.java.util.regex.Pattern.compile(re); }
+    public static probe.holo.java.util.regex.Pattern regexCompile(String re, int flags) { return probe.holo.java.util.regex.Pattern.compile(re, flags); }
+    public static boolean regexMatches(String s, String re) { return probe.holo.java.util.regex.Pattern.compile(re).matcher(s).matches(); }
+    public static String regexReplaceAll(String s, String re, String with) { return probe.holo.java.util.regex.Pattern.compile(re).matcher(s).replaceAll(with); }
+    public static String regexReplaceFirst(String s, String re, String with) { return probe.holo.java.util.regex.Pattern.compile(re).matcher(s).replaceFirst(with); }
+    public static String[] regexSplit(String s, String re) { return probe.holo.java.util.regex.Pattern.compile(re).split(s, 0); }
+    public static String[] regexSplit(String s, String re, int limit) { return probe.holo.java.util.regex.Pattern.compile(re).split(s, limit); }
 
     public static void yieldThread() {}
 
     public static java.util.Enumeration<java.net.URL> getResources(ClassLoader cl, String name) {
-        return java.util.Collections.emptyEnumeration();
+        java.net.URL u = getResource(cl, name);
+        return u != null ? java.util.Collections.enumeration(java.util.Collections.singletonList(u)) : java.util.Collections.emptyEnumeration();
     }
 
-    /** No class path on the device: resources read through URLs are reported missing. */
-    public static java.net.URL getResource(ClassLoader cl, String name) { return null; }
+    private static java.net.URL embeddedResourceUrl(ClassLoader cl, String path) {
+        if (path == null) return null;
+        String clean = path.startsWith("/") ? path.substring(1) : path;
+        ClassLoader loader = cl != null ? cl : Compat.class.getClassLoader();
+        if (loader == null) return null;
+        try (java.io.InputStream in = loader.getResourceAsStream(clean)) {
+            if (in == null) return null;
+        } catch (java.io.IOException ignored) {
+            return null;
+        }
+        try {
+            return new java.net.URL("https://holo-resource.invalid/" + clean);
+        } catch (java.net.MalformedURLException e) {
+            return null;
+        }
+    }
 
-    public static java.net.URL getResource(Class<?> c, String name) { return null; }
+    /** Embedded module assets (assets/...) get a synthetic URL read via UrlFetchKt; missing resources return null. */
+    public static java.net.URL getResource(ClassLoader cl, String name) {
+        return embeddedResourceUrl(cl, name);
+    }
+
+    public static java.net.URL getResource(Class<?> c, String name) {
+        if (c == null || name == null) return null;
+        String path = name;
+        if (!name.startsWith("/")) {
+            String cn = c.getName();
+            int dot = cn.lastIndexOf('.');
+            path = dot > 0 ? cn.substring(0, dot).replace('.', '/') + "/" + name : name;
+        }
+        return embeddedResourceUrl(c.getClassLoader(), path);
+    }
 
     /** Thread.sleep: the host waits (the module has one thread). */
     public static void sleep(long ms) { Host.sleep(ms); }
 
-    /** Dispatchers.IO and Dispatchers.Default: there are no worker threads, work runs where it is started. */
-    public static kotlinx.coroutines.CoroutineDispatcher ioDispatcher() { return kotlinx.coroutines.Dispatchers.getUnconfined(); }
+    /** Dispatchers.IO and Dispatchers.Default: single-threaded immediate dispatcher that implements Delay. */
+    public static kotlinx.coroutines.CoroutineDispatcher ioDispatcher() { return probe.ImmediateDispatcher.INSTANCE; }
 
     public static boolean charsetIsSupported(String name) {
         try {
