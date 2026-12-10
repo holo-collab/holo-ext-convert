@@ -145,7 +145,8 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
                     override fun onPageFinished(v: android.webkit.WebView, url: String) { seen.add("finished $url") }
                     override fun onReceivedError(v: android.webkit.WebView, code: Int, d: String, u: String) { seen.add("error $d") }
                 }
-                try { view.loadUrl("https://a.invalid/page"); rows.add("no error") } catch (e: IllegalStateException) { rows.add("webview: ${e.message}") }
+                try { view.loadUrl("https://a.invalid/page"); rows.add("no error") } catch (e: IllegalStateException) { rows.add("webview: ${e.message}"); rows.add("challenge url ${probe.WebViewHost.challengeUrl}") }
+                try { view.loadUrl("https://a.invalid/other"); rows.add("no error") } catch (e: IllegalStateException) { rows.add("again: ${e.message}") }
                 probe.WebViewHost.engine = object : probe.WebViewEngine {
                     override fun load(url: String, headers: MutableMap<String, String>, ua: String, js: Boolean) =
                         if (url.endsWith("bad")) "{\"ok\":false,\"error\":\"boom\"}"

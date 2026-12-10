@@ -41,7 +41,7 @@ public class WebView extends android.view.View {
     }
 
     public void loadDataWithBaseURL(String baseUrl, String data, String mimeType, String encoding, String historyUrl) {
-        throw new IllegalStateException(probe.WebViewHost.UNAVAILABLE);
+        throw probe.WebViewHost.needsPerson(baseUrl);
     }
 
     public void evaluateJavascript(String script, ValueCallback<String> callback) {

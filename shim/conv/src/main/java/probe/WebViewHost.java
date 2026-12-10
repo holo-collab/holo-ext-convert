@@ -13,10 +13,34 @@ public final class WebViewHost {
     public static final Map<String, Object> interfaces = new HashMap<>();
     public static final String UNAVAILABLE = "web view is not available: the app does not provide one for modules yet";
 
+    /** The page a module wanted to show in a web view when the app has none: the app shows it to the person (see [needsPerson]). */
+    public static String challengeUrl;
+    private static String lastUrl;
+    private static final java.util.Set<String> asked = new java.util.HashSet<>();
+
     private WebViewHost() {}
 
+    /**
+     * No hidden web view and nothing that passes a check on its own: an extension that loads its site in a web view
+     * (to earn a cookie) gets an error carrying the tag the app turns into its "Site needs a browser check" card; the
+     * person opens the page in the visible web view, and the cookies and identity that come back are sent with the
+     * extension's later requests.
+     */
+    public static IllegalStateException needsPerson(String url) {
+        String u = url == null ? "" : url;
+        if (!u.startsWith("https://") && !u.startsWith("http://")) u = lastUrl == null ? "" : lastUrl;
+        if (u.isEmpty()) return new IllegalStateException(UNAVAILABLE);
+        // Once per site while the module lives: after the person has done the check, the same request must not ask again
+        // (an extension that only wants to watch a page's requests would otherwise loop); it then gets the plain refusal.
+        String site = u.indexOf('/', 8) < 0 ? u : u.substring(0, u.indexOf('/', 8));
+        if (!asked.add(site.toLowerCase())) return new IllegalStateException(UNAVAILABLE);
+        challengeUrl = u;
+        return new IllegalStateException("HOLO_BROWSER_CHALLENGE " + JsHostJson.write(u));
+    }
+
     public static void load(android.webkit.WebView view, String url, Map<String, String> headers, String userAgent, android.webkit.WebViewClient client) {
-        if (engine == null) throw new IllegalStateException(UNAVAILABLE);
+        lastUrl = url;
+        if (engine == null) throw needsPerson(url);
         Object parsed = JsHostJson.parse(engine.load(url, headers, userAgent, true));
         Map<?, ?> m = (Map<?, ?>) parsed;
         if (!Boolean.TRUE.equals(m.get("ok"))) {
@@ -48,7 +72,7 @@ public final class WebViewHost {
     }
 
     public static String evaluate(String script) {
-        if (engine == null) throw new IllegalStateException(UNAVAILABLE);
+        if (engine == null) throw needsPerson(null);
         Object parsed = JsHostJson.parse(engine.evaluate(script));
         Map<?, ?> m = (Map<?, ?>) parsed;
         if (!Boolean.TRUE.equals(m.get("ok"))) throw new IllegalStateException(String.valueOf(m.get("error")));

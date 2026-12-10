@@ -11,10 +11,12 @@ public final class Main {
             long t0 = Host.nowMillis();
             Host.setHttpMillis(0);
             Host.setHttpCalls(0);
+            WebViewHost.challengeUrl = null;
             String out;
             try {
                 out = "OK\n" + (EntryClass.ANIME ? AnimeRunner.INSTANCE.run(cmd) : Runner.INSTANCE.run(cmd));
             } catch (Throwable t) {
+                if (WebViewHost.challengeUrl != null) t = WebViewHost.needsPerson(WebViewHost.challengeUrl);
                 StringBuilder sb = new StringBuilder("ERROR ").append(t).append('\n');
                 StackTraceElement[] st = t.getStackTrace();
                 if (st != null) for (int i = 0; i < Math.min(st.length, 40); i++) sb.append("    at ").append(st[i]).append('\n');

@@ -219,6 +219,8 @@ def host_call_needed(error):
         return None
     if "js_eval is not available" in error:
         return "js_eval"
+    if "HOLO_BROWSER_CHALLENGE" in error:
+        return "browser check (the person opens the site's page)"
     if "web view is not available" in error:
         return "webview"
     return None

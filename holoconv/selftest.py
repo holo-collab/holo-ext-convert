@@ -263,9 +263,9 @@ def anime(S, log, wasm=None):
         ok("ICU stand-ins (word breaks, folding, search under a collator) and StringCharacterIterator",
            got == ["words [ab:200][ :0][12:100][,:0]", "norm abc x", "search 1 3 -1 cmp 0", "iter xydone"], f"{got} {err}")
         got, err = rows_of(93)
-        ok("key pairs refuse; a thread with a group runs; web view: refuses without the app, with a test double the page's requests reach the client",
+        ok("key pairs refuse; a thread with a group runs; web view: without the app it asks the person to open the page (a tagged error), with a test double the page's requests reach the client",
            got == ["keys: key pair generation (EC) is not available in a module", "thread ran",
-                   "webview: web view is not available: the app does not provide one for modules yet",
+                   "webview: HOLO_BROWSER_CHALLENGE \"https://a.invalid/page\"", "challenge url https://a.invalid/page", "again: web view is not available: the app does not provide one for modules yet",
                    "script result {\"len\":4}", "GET https://a.invalid/x.m3u8 main=false ref=https://a.invalid/", "finished https://a.invalid/page#done", "error boom"], f"{got} {err}")
         got, err = rows_of(94)
         ok("org.json: objects and arrays read, typed getters, optional getters, errors, toString",
