@@ -65,11 +65,20 @@ interface SChapter : java.io.Serializable {
     var scanlator: String?
     var date_upload: Long
     var memo: JsonObject
+    var thumbnail: Thumbnail?
+        get() = null
+        set(_) {}
 
     fun copyFrom(other: SChapter) {
         name = other.name; url = other.url; date_upload = other.date_upload
         chapter_number = other.chapter_number; scanlator = other.scanlator; memo = other.memo
+        thumbnail = other.thumbnail
     }
+
+    data class Thumbnail(
+        val url: String,
+        val aspectRatio: Double,
+    ) : java.io.Serializable
 
     companion object {
         fun create(): SChapter = SChapterImpl()
@@ -83,6 +92,7 @@ class SChapterImpl : SChapter {
     override var scanlator: String? = null
     override var date_upload: Long = 0
     override var memo: JsonObject = JsonObject(emptyMap())
+    override var thumbnail: SChapter.Thumbnail? = null
 }
 
 enum class UpdateStrategy { ALWAYS_UPDATE, ONLY_FETCH_ONCE }

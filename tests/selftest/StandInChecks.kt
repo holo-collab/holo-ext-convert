@@ -210,5 +210,18 @@ fun standInChecks(c: Checks) {
             )
             throw AssertionError("newWebSocket should fail")
         } catch (_: java.io.IOException) {}
+
+        val thumb = eu.kanade.tachiyomi.source.model.SChapter.Thumbnail("https://example.test/thumb.jpg", 1.5)
+        expect("thumbUrl", "https://example.test/thumb.jpg", thumb.url)
+        expect("thumbAspect", "1.5", thumb.aspectRatio.toString())
+        val ch1 = eu.kanade.tachiyomi.source.model.SChapter.create().apply {
+            url = "/c/1"
+            name = "Chapter 1"
+            thumbnail = thumb
+        }
+        val ch2 = eu.kanade.tachiyomi.source.model.SChapter.create()
+        ch2.copyFrom(ch1)
+        expect("chThumbUrl", "https://example.test/thumb.jpg", ch2.thumbnail?.url ?: "")
+        expect("chThumbAspect", "1.5", ch2.thumbnail?.aspectRatio.toString())
     }
 }
