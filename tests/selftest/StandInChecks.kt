@@ -224,4 +224,68 @@ fun standInChecks(c: Checks) {
         expect("chThumbUrl", "https://example.test/thumb.jpg", ch2.thumbnail?.url ?: "")
         expect("chThumbAspect", "1.5", ch2.thumbnail?.aspectRatio.toString())
     }
+
+    c.check("Color, StaticLayout, QuickJs, SequenceInputStream, MessageDigest subclass, Charsets, UUID and ImageDecoder stand-ins") {
+        expect("colorRgb", "ff010203", Integer.toHexString(android.graphics.Color.rgb(1, 2, 3)))
+        expect("colorHex", "ff112233", Integer.toHexString(android.graphics.Color.parseColor("#ff112233")))
+
+        val slTp = android.text.TextPaint().apply { textSize = 24f }
+        val sl = android.text.StaticLayout.Builder.obtain("hello world", 0, 11, slTp, 200)
+            .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(0f, 1f)
+            .setIncludePad(false)
+            .build()
+        if (sl.lineCount < 1) throw AssertionError("StaticLayout.Builder lineCount=${sl.lineCount}")
+
+        val qjs = app.cash.quickjs.QuickJs.create()
+        val compiled = qjs.compile("1 + 2", "test.js")
+        expect("quickjsExec", "3", qjs.execute(compiled).toString())
+        qjs.close()
+
+        val seq = java.io.SequenceInputStream(
+            java.io.ByteArrayInputStream(byteArrayOf(1, 2)),
+            java.io.ByteArrayInputStream(byteArrayOf(3, 4))
+        )
+        expect("seqBytes", "1,2,3,4", seq.readBytes().joinToString(","))
+
+        val mdSub = object : java.security.MessageDigest("TEST") {
+            override fun engineGetDigestLength() = 2
+            override fun engineUpdate(input: Byte) {}
+            override fun engineUpdate(input: ByteArray, offset: Int, len: Int) {}
+            override fun engineDigest() = byteArrayOf(7, 8)
+            override fun engineReset() {}
+        }
+        expect("mdSub", "7,8", mdSub.digest().joinToString(","))
+
+        expect("gbk", "UTF-8", java.nio.charset.Charset.forName("GBK").name())
+        expect("ms932", "UTF-8", java.nio.charset.Charset.forName("MS932").name())
+
+        val u1 = java.util.UUID.fromString("01234567-89ab-cdef-0123-456789abcdef")
+        val u2 = java.util.UUID.fromString("01234567-89ab-cdef-0123-456789abcdf0")
+        expect("uuidMsb", "0x123456789abcdef", "0x" + java.lang.Long.toHexString(u1.mostSignificantBits))
+        expect("uuidLsb", "0x123456789abcdef", "0x" + java.lang.Long.toHexString(u1.leastSignificantBits))
+        if (u1.compareTo(u2) >= 0) throw AssertionError("uuid compareTo")
+
+        expect("wvPkg", "131.0.0.0", android.webkit.WebView.getCurrentWebViewPackage()!!.versionName ?: "")
+        val ad = android.app.AlertDialog.Builder(android.app.Application.instance).setTitle("t").show()
+        if (!ad.isShowing) throw AssertionError("AlertDialog not showing")
+        ad.dismiss()
+
+        val pngBytes = unscrambledBytesForDecoder()
+        val dec = tachiyomi.decoder.ImageDecoder.newInstance(java.io.ByteArrayInputStream(pngBytes))
+            ?: throw AssertionError("tachiyomi decoder null")
+        val decBmp = dec.decode(null, 1) ?: throw AssertionError("tachiyomi decode null")
+        expect("tdec", "2x2", "${decBmp.width}x${decBmp.height}")
+        decBmp.recycle()
+        dec.recycle()
+    }
+}
+
+private fun unscrambledBytesForDecoder(): ByteArray {
+    val bmp = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+    bmp.eraseColor(-0x10000)
+    val out = java.io.ByteArrayOutputStream()
+    if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)) throw AssertionError("png")
+    bmp.recycle()
+    return out.toByteArray()
 }

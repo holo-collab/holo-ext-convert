@@ -16,7 +16,9 @@ public class Paint {
     }
 
     private float textSize = 12f;
+    private float letterSpacing = 0f;
     private int color = 0xFF000000;
+    private Style style = Style.FILL;
     private Typeface typeface = Typeface.DEFAULT;
     private ColorFilter colorFilter;
 
@@ -25,13 +27,16 @@ public class Paint {
     public Paint(Paint paint) {
         if (paint != null) {
             this.textSize = paint.textSize;
+            this.letterSpacing = paint.letterSpacing;
             this.color = paint.color;
+            this.style = paint.style;
             this.typeface = paint.typeface;
             this.colorFilter = paint.colorFilter;
         }
     }
 
-    public void setStyle(Style style) {}
+    public void setStyle(Style style) { if (style != null) this.style = style; }
+    public Style getStyle() { return style; }
     public void setColor(int color) { this.color = color; }
     public int getColor() { return color; }
     public void setStrokeJoin(Join join) {}
@@ -44,6 +49,9 @@ public class Paint {
     public ColorFilter setColorFilter(ColorFilter filter) { this.colorFilter = filter; return filter; }
     public void setTextSize(float textSize) { this.textSize = textSize; }
     public float getTextSize() { return textSize; }
+    public void setLetterSpacing(float letterSpacing) { this.letterSpacing = letterSpacing; }
+    public float getLetterSpacing() { return letterSpacing; }
+    public float getFontSpacing() { return textSize * 1.2f; }
     public void setTextScaleX(float scaleX) {}
     public void setTextAlign(Align align) {}
     public Typeface setTypeface(Typeface typeface) { this.typeface = typeface; return typeface; }

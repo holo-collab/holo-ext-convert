@@ -76,6 +76,10 @@ public final class Compat {
         return u != null ? java.util.Collections.enumeration(java.util.Collections.singletonList(u)) : java.util.Collections.emptyEnumeration();
     }
 
+    public static java.util.Enumeration<java.net.URL> getSystemResources(String name) {
+        return getResources(Compat.class.getClassLoader(), name);
+    }
+
     private static java.net.URL embeddedResourceUrl(ClassLoader cl, String path) {
         if (path == null) return null;
         String clean = path.startsWith("/") ? path.substring(1) : path;
@@ -117,10 +121,31 @@ public final class Compat {
 
     public static boolean charsetIsSupported(String name) {
         try {
-            java.nio.charset.Charset.forName(name);
+            charsetForName(name);
             return true;
         } catch (RuntimeException e) {
             return false;
+        }
+    }
+
+    public static java.nio.charset.Charset charsetForName(String name) {
+        try {
+            return java.nio.charset.Charset.forName(name);
+        } catch (RuntimeException e) {
+            if (name != null) {
+                String k = name.trim().toLowerCase(Locale.ROOT);
+                if (k.equals("windows-1252") || k.equals("cp1252")) {
+                    return java.nio.charset.StandardCharsets.ISO_8859_1;
+                }
+                if (k.equals("ms932") || k.equals("shift_jis") || k.equals("shift-jis") || k.equals("sjis")
+                        || k.equals("windows-31j") || k.equals("cp932")
+                        || k.equals("gbk") || k.equals("gb2312") || k.equals("gb18030")
+                        || k.equals("big5") || k.equals("euc-jp") || k.equals("euc-kr") || k.equals("euc-cn")
+                        || k.equals("windows-1251") || k.equals("cp1251")) {
+                    return java.nio.charset.StandardCharsets.UTF_8;
+                }
+            }
+            throw e;
         }
     }
 
@@ -156,6 +181,39 @@ public final class Compat {
         return java.util.UUID.fromString(h.toString());
     }
 
+    private static long parseHex64(String hex, int start) {
+        long hi = Long.parseLong(hex.substring(start, start + 8), 16);
+        long lo = Long.parseLong(hex.substring(start + 8, start + 16), 16);
+        return (hi << 32) | (lo & 0xffffffffL);
+    }
+
+    private static String uuidHex32(java.util.UUID u) {
+        String s = u.toString();
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '-') sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    public static long uuidMostSigBits(java.util.UUID u) {
+        return parseHex64(uuidHex32(u), 0);
+    }
+
+    public static long uuidLeastSigBits(java.util.UUID u) {
+        return parseHex64(uuidHex32(u), 16);
+    }
+
+    public static int uuidCompareTo(java.util.UUID a, java.util.UUID b) {
+        long aHi = uuidMostSigBits(a);
+        long bHi = uuidMostSigBits(b);
+        if (aHi != bHi) return aHi < bHi ? -1 : 1;
+        long aLo = uuidLeastSigBits(a);
+        long bLo = uuidLeastSigBits(b);
+        return aLo == bLo ? 0 : (aLo < bLo ? -1 : 1);
+    }
+
     /** ConcurrentHashMap.newKeySet: a plain set (one thread). */
     public static java.util.HashSet<Object> newKeySet() { return new java.util.HashSet<>(); }
 
@@ -173,5 +231,6 @@ public final class Compat {
 
     /** No security manager in a module: the security context is nothing and every permission check passes. */
     public static Object getSecurityContext(SecurityManager m) { return null; }
+    public static Class<?>[] getClassContext(SecurityManager m) { return new Class<?>[0]; }
     public static void accessCheck(java.security.AccessControlContext c, java.security.Permission p) {}
 }

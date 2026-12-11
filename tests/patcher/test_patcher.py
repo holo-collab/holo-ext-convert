@@ -44,11 +44,15 @@ class Rewrite(unittest.TestCase):
         (base / "src/kotlinx/coroutines/DelayKt.java").write_text(
             "package kotlinx.coroutines; public class DelayKt { public static Object delay_VtjQ1oo(long a, Object c) { return null; } public static Object keep_it_here(long a) { return null; } public static boolean getASSERTIONS_ENABLED() { return false; } }")
         (base / "src/x/Caller.java").write_text(
-            "package x; public class Caller { public Object go() { okhttp3.CacheControl.Builder b = new okhttp3.CacheControl.Builder(); "
+            "package x; public class Caller { public Object go() throws Exception { okhttp3.CacheControl.Builder b = new okhttp3.CacheControl.Builder(); "
             "kotlin.Result.constructor_impl(b); kotlin.Result.box_impl(b); kotlin.Result.other_impl_not(b); "
             "kotlin.time.Duration.minus_LRDsOJo(1, 2); kotlin.time.Duration.plus_with_underscores(1, 2); kotlin.time.Duration.equals_impl0(1, 2); new kotlin.time.Duration.Companion().getZERO_UwyO8pc(); "
             "kotlinx.coroutines.DelayKt.delay_VtjQ1oo(1, null); kotlinx.coroutines.DelayKt.keep_it_here(1); kotlinx.coroutines.DelayKt.getASSERTIONS_ENABLED(); "
             "java.util.UUID.nameUUIDFromBytes(new byte[0]); "
+            "java.util.UUID u = java.util.UUID.randomUUID(); u.getMostSignificantBits(); u.getLeastSignificantBits(); u.compareTo(u); "
+            "java.nio.charset.Charset.forName(\"GBK\"); "
+            "ClassLoader.getSystemResources(\"x\"); "
+            "new SecurityManager() { { getClassContext(); } }; "
             "System.getSecurityManager().getSecurityContext(); "
             "java.security.AccessController.getContext().checkPermission(null); "
             "Thread th = new Thread(new ThreadGroup(\"A\"), () -> {}, \"t\", 8388608L); th.start(); try { th.join(); } catch (Exception e) {} th.interrupt(); "
@@ -75,6 +79,11 @@ class Rewrite(unittest.TestCase):
         self.assertIn("keep_it_here", p)
         self.assertIn("getASSERTIONS_ENABLED", p)                         # an all-capitals ending is not a Kotlin mangling
         self.assertIn("probe/Compat.nameUuidFromBytes", p)                   # the UUID of a name goes to the stand-in
+        self.assertIn("probe/Compat.uuidMostSigBits", p)
+        self.assertIn("probe/Compat.uuidLeastSigBits", p)
+        self.assertIn("probe/Compat.uuidCompareTo", p)
+        self.assertIn("probe/Compat.charsetForName", p)
+        self.assertIn("probe/Compat.getSystemResources", p)
         self.assertIn("java/lang/Thread.\"<init>\":(Ljava/lang/Runnable;Ljava/lang/String;)V", p)   # a thread with a group and a stack size
         self.assertIn("class probe/holo/java/lang/ThreadGroup", p)
         self.assertIn("probe/Compat.getSecurityContext", p)               # no security manager in a module
@@ -86,6 +95,8 @@ class Rewrite(unittest.TestCase):
         self.assertIn("probe/holo/java/util/regex/Pattern", p)
         self.assertIn("probe/holo/java/util/regex/Matcher", p)
         self.assertIn("probe/holo/java/util/regex/MatchResult", p)
+        p1 = subprocess.run(["javap", "-c", "-p", "-cp", str(out / "t.jar"), "x.Caller$1"], capture_output=True, text=True, check=True).stdout
+        self.assertIn("probe/Compat.getClassContext", p1)
         shutil.rmtree(base, ignore_errors=True)
 
 

@@ -35,8 +35,10 @@ public class Patcher {
         r("java/lang/Runtime", "availableProcessors", "()I", "availableProcessors", "(Ljava/lang/Runtime;)I");
         r("java/lang/Thread", "yield", "()V", "yieldThread", "()V");
         r("java/lang/ClassLoader", "getResources", "(Ljava/lang/String;)Ljava/util/Enumeration;", "getResources", "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/util/Enumeration;");
+        r("java/lang/ClassLoader", "getSystemResources", "(Ljava/lang/String;)Ljava/util/Enumeration;", "getSystemResources", "(Ljava/lang/String;)Ljava/util/Enumeration;");
         r("java/lang/ClassLoader", "getResource", "(Ljava/lang/String;)Ljava/net/URL;", "getResource", "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/net/URL;");
         r("java/nio/charset/Charset", "isSupported", "(Ljava/lang/String;)Z", "charsetIsSupported", "(Ljava/lang/String;)Z");
+        r("java/nio/charset/Charset", "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", "charsetForName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;");
         r("java/net/URL", "openStream", "()Ljava/io/InputStream;", "urlOpenStream", "(Ljava/net/URL;)Ljava/io/InputStream;");
         r("java/net/URL", "openConnection", "()Ljava/net/URLConnection;", "openConnection", "(Ljava/net/URL;)Ljava/net/URLConnection;");
         r("java/lang/Thread", "sleep", "(J)V", "sleep", "(J)V");
@@ -47,8 +49,12 @@ public class Patcher {
         r("java/lang/Thread", "join", "(J)V", "threadJoin", "(Ljava/lang/Thread;J)V");
         r("java/lang/Thread", "interrupt", "()V", "threadInterrupt", "(Ljava/lang/Thread;)V");
         r("java/lang/SecurityManager", "getSecurityContext", "()Ljava/lang/Object;", "getSecurityContext", "(Ljava/lang/SecurityManager;)Ljava/lang/Object;");
+        r("java/lang/SecurityManager", "getClassContext", "()[Ljava/lang/Class;", "getClassContext", "(Ljava/lang/SecurityManager;)[Ljava/lang/Class;");
         r("java/security/AccessControlContext", "checkPermission", "(Ljava/security/Permission;)V", "accessCheck", "(Ljava/security/AccessControlContext;Ljava/security/Permission;)V");
         r("java/util/UUID", "nameUUIDFromBytes", "([B)Ljava/util/UUID;", "nameUuidFromBytes", "([B)Ljava/util/UUID;");
+        r("java/util/UUID", "getMostSignificantBits", "()J", "uuidMostSigBits", "(Ljava/util/UUID;)J");
+        r("java/util/UUID", "getLeastSignificantBits", "()J", "uuidLeastSigBits", "(Ljava/util/UUID;)J");
+        r("java/util/UUID", "compareTo", "(Ljava/util/UUID;)I", "uuidCompareTo", "(Ljava/util/UUID;Ljava/util/UUID;)I");
         r("kotlinx/coroutines/Dispatchers", "getIO", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("java/lang/reflect/Method", "isDefault", "()Z", "methodIsDefault", "(Ljava/lang/reflect/Method;)Z");
@@ -179,6 +185,10 @@ public class Patcher {
                             if (to != null) {
                                 // receiver is a Thread subclass: the static takes Thread, which is fine.
                             }
+                        }
+                        if (to == null && op == Opcodes.INVOKEVIRTUAL && mname.equals("getClassContext") && mdesc.equals("()[Ljava/lang/Class;")) {
+                            // SecurityManager subclasses invoke getClassContext() on `this`.
+                            to = REDIRECT.get("java/lang/SecurityManager." + mname + mdesc);
                         }
                         if (to != null) {
                             rewritten++;

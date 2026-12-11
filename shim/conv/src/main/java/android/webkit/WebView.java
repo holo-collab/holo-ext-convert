@@ -19,6 +19,16 @@ public class WebView extends android.view.View {
     public WebView(Context context) {}
 
     public static ClassLoader getWebViewClassLoader() { return WebView.class.getClassLoader(); }
+    public static android.content.pm.PackageInfo getCurrentWebViewPackage() { return new android.content.pm.PackageInfo(); }
+
+    public abstract static class VisualStateCallback {
+        public VisualStateCallback() {}
+        public abstract void onComplete(long requestId);
+    }
+
+    public void postVisualStateCallback(long requestId, VisualStateCallback callback) {
+        if (callback != null) callback.onComplete(requestId);
+    }
 
     public WebSettings getSettings() { return settings; }
     public void setWebViewClient(WebViewClient client) { this.client = client == null ? new WebViewClient() : client; }

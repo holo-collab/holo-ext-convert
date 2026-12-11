@@ -9,6 +9,7 @@ public class Collator implements java.util.Comparator<Object> {
     int strength = TERTIARY;
 
     public static Collator getInstance() { return new RuleBasedCollator(); }
+    public static Collator getInstance(java.util.Locale locale) { return new RuleBasedCollator(); }
 
     public void setStrength(int s) { strength = s; }
     public int getStrength() { return strength; }

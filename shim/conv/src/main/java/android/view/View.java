@@ -11,6 +11,10 @@ public class View {
         }
     }
 
+    public interface OnClickListener {
+        void onClick(View v);
+    }
+
     private int width;
     private int height;
     private ViewGroup.LayoutParams layoutParams;
@@ -18,9 +22,24 @@ public class View {
     private float translationX;
     private float translationY;
 
+    public android.content.Context getContext() { return android.app.Application.instance; }
+    public android.content.res.Resources getResources() { return android.content.res.Resources.getSystem(); }
     public View findViewById(int id) { return this; }
     public View getRootView() { return this; }
+    public void invalidate() {}
+    public boolean dispatchTouchEvent(MotionEvent event) { return false; }
     public void setEnabled(boolean e) {}
+    public void setOnClickListener(OnClickListener l) {}
+    public void setContentDescription(CharSequence contentDescription) {}
+    public void setHorizontalScrollBarEnabled(boolean enabled) {}
+    public void setVerticalScrollBarEnabled(boolean enabled) {}
+    public void setPadding(int left, int top, int right, int bottom) {}
+    public void setPaddingRelative(int start, int top, int end, int bottom) {}
+    public int getPaddingStart() { return 0; }
+    public int getPaddingTop() { return 0; }
+    public int getPaddingEnd() { return 0; }
+    public int getPaddingBottom() { return 0; }
+    public boolean post(Runnable action) { if (action != null) action.run(); return true; }
     public ViewParent getParent() { return null; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }

@@ -9,6 +9,7 @@ public class WebSettings {
     private boolean useWideViewPort;
     private int mixedContentMode;
     private boolean blockNetworkImage;
+    private boolean javaScriptCanOpenWindowsAutomatically;
 
     public static String getDefaultUserAgent(android.content.Context context) { return eu.kanade.tachiyomi.network.NetworkHelper.Companion.getInstance().defaultUserAgentProvider(); }
     public void setJavaScriptEnabled(boolean on) { javaScript = on; }
@@ -29,6 +30,8 @@ public class WebSettings {
     public void setCacheMode(int mode) {}
     public void setAllowFileAccess(boolean on) {}
     public void setSupportMultipleWindows(boolean on) {}
+    public void setJavaScriptCanOpenWindowsAutomatically(boolean flag) { javaScriptCanOpenWindowsAutomatically = flag; }
+    public boolean getJavaScriptCanOpenWindowsAutomatically() { return javaScriptCanOpenWindowsAutomatically; }
     public void setUserAgentString(String ua) { userAgent = ua == null ? "" : ua; }
     public String getUserAgentString() { return userAgent; }
 }

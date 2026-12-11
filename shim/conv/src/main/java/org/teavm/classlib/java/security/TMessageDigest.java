@@ -12,6 +12,11 @@ public class TMessageDigest {
         this.alg = alg;
     }
 
+    protected TMessageDigest(String algorithm) {
+        this.d = null;
+        this.alg = algorithm;
+    }
+
     public static TMessageDigest getInstance(String algorithm) throws java.security.NoSuchAlgorithmException {
         Digest d = algorithm == null ? null : Digest.forName(algorithm);
         if (d == null) throw new java.security.NoSuchAlgorithmException(algorithm + " MessageDigest not available");
@@ -23,32 +28,57 @@ public class TMessageDigest {
     }
 
     public final String getAlgorithm() { return alg; }
-    public final int getDigestLength() { return d.length(); }
-    public void update(byte b) { d.update(b); }
-    public void update(byte[] in) { d.update(in, 0, in.length); }
-    public void update(byte[] in, int off, int len) { d.update(in, off, len); }
+    public final int getDigestLength() { return engineGetDigestLength(); }
+    public final void update(byte b) { engineUpdate(b); }
+    public final void update(byte[] in) { if (in != null) engineUpdate(in, 0, in.length); }
+    public final void update(byte[] in, int off, int len) { engineUpdate(in, off, len); }
+    public final void update(java.nio.ByteBuffer buf) { engineUpdate(buf); }
+    public final byte[] digest() { return engineDigest(); }
 
-    public final void update(java.nio.ByteBuffer buf) {
-        byte[] t = new byte[buf.remaining()];
-        buf.get(t);
-        d.update(t, 0, t.length);
+    public final byte[] digest(byte[] in) {
+        if (in != null) engineUpdate(in, 0, in.length);
+        return engineDigest();
     }
 
-    public byte[] digest() { return d.digest(); }
-
-    public byte[] digest(byte[] in) {
-        d.update(in, 0, in.length);
-        return d.digest();
+    public final int digest(byte[] out, int off, int len) throws java.security.DigestException {
+        return engineDigest(out, off, len);
     }
 
-    public int digest(byte[] out, int off, int len) throws java.security.DigestException {
-        if (len < d.length()) throw new java.security.DigestException("Length must be at least " + d.length() + " for " + alg + "digests");
-        byte[] r = d.digest();
-        System.arraycopy(r, 0, out, off, r.length);
+    public final void reset() { engineReset(); }
+
+    protected int engineGetDigestLength() {
+        return d == null ? 0 : d.length();
+    }
+
+    protected void engineUpdate(byte input) {
+        if (d != null) d.update(input);
+    }
+
+    protected void engineUpdate(byte[] input, int offset, int len) {
+        if (d != null && input != null) d.update(input, offset, len);
+    }
+
+    protected void engineUpdate(java.nio.ByteBuffer input) {
+        if (input == null || !input.hasRemaining()) return;
+        byte[] t = new byte[input.remaining()];
+        input.get(t);
+        engineUpdate(t, 0, t.length);
+    }
+
+    protected byte[] engineDigest() {
+        return d == null ? new byte[0] : d.digest();
+    }
+
+    protected int engineDigest(byte[] buf, int offset, int len) throws java.security.DigestException {
+        byte[] r = engineDigest();
+        if (len < r.length) throw new java.security.DigestException("Length must be at least " + r.length + " for " + alg + " digests");
+        System.arraycopy(r, 0, buf, offset, r.length);
         return r.length;
     }
 
-    public void reset() { d.reset(); }
+    protected void engineReset() {
+        if (d != null) d.reset();
+    }
 
     public static boolean isEqual(byte[] a, byte[] b) {
         if (a == b) return true;

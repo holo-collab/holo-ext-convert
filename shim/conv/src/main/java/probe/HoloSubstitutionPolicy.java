@@ -11,7 +11,10 @@ import org.teavm.extension.spi.substitution.SubstitutionSink;
 public class HoloSubstitutionPolicy implements SubstitutionPolicy {
     @Override
     public void contribute(SubstitutionSink sink) {
-        sink.selectClasses(n -> n.startsWith("javax.crypto.") || n.startsWith("javax.net."))
+        sink.selectClasses(n -> n.startsWith("javax.crypto.")
+                        || n.startsWith("javax.net.")
+                        || n.startsWith("javax.security.")
+                        || n.startsWith("org.ietf.jgss."))
                 .packagePrefix("org.teavm.classlib.")
                 .simpleNamePrefix("T");
     }
