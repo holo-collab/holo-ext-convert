@@ -41,6 +41,13 @@ public class ViewGroup extends View implements ViewParent {
         public int getMarginEnd() { return rightMargin; }
     }
 
+    public interface OnHierarchyChangeListener {
+        void onChildViewAdded(View parent, View child);
+        void onChildViewRemoved(View parent, View child);
+    }
+
+    public void setOnHierarchyChangeListener(OnHierarchyChangeListener listener) {}
+
     public void addView(View child, LayoutParams params) {}
     public void removeView(View view) {}
 }
