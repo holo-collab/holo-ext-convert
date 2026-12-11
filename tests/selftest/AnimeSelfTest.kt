@@ -235,14 +235,27 @@ class AnimeSelfTestSource : AnimeHttpSource(), ConfigurableAnimeSource {
         return AnimesPage(rows.map { anime("/s", it, null) }, false)
     }
 
-    override suspend fun getAnimeDetails(anime: SAnime): SAnime = SAnime.create().apply {
-        url = anime.url; title = "Details of ${anime.url}"; author = "An Author"; artist = ""; status = SAnime.COMPLETED
-        genre = "Action, Drama"; thumbnail_url = "https://animetest.invalid/t.jpg"; description = "Line one\nLine two\twith a tab and a back\\slash"
-    }
+    override suspend fun getAnimeDetails(anime: SAnime): SAnime =
+        if (anime.url == "/a/echo") {
+            SAnime.create().apply {
+                url = anime.url; title = "Echo: ${anime.title}"; author = "An Author"; artist = ""; status = SAnime.COMPLETED
+                genre = "Action"; thumbnail_url = ""; description = ""
+            }
+        } else {
+            SAnime.create().apply {
+                url = anime.url; title = "Details of ${anime.url}"; author = "An Author"; artist = ""; status = SAnime.COMPLETED
+                genre = "Action, Drama"; thumbnail_url = "https://animetest.invalid/t.jpg"; description = "Line one\nLine two\twith a tab and a back\\slash"
+            }
+        }
 
-    override suspend fun getEpisodeList(anime: SAnime): List<SEpisode> = listOf(1, 2, 3, 10).map { n ->
-        SEpisode.create().apply { url = "/e/$n"; name = if (n == 2) "Episode 2" else "Ep $n: the title"; episode_number = n.toFloat(); date_upload = if (n == 3) 1700000000000L else 0L; scanlator = if (n == 1) "Group" else null }
-    }
+    override suspend fun getEpisodeList(anime: SAnime): List<SEpisode> =
+        if (anime.url == "/a/echo") {
+            listOf(SEpisode.create().apply { url = "/e/1"; name = "Title: ${anime.title}"; episode_number = 1f; date_upload = 0L; scanlator = null })
+        } else {
+            listOf(1, 2, 3, 10).map { n ->
+                SEpisode.create().apply { url = "/e/$n"; name = if (n == 2) "Episode 2" else "Ep $n: the title"; episode_number = n.toFloat(); date_upload = if (n == 3) 1700000000000L else 0L; scanlator = if (n == 1) "Group" else null }
+            }
+        }
 
     override suspend fun getHosterList(episode: SEpisode): List<Hoster> = when (episode.url) {
         // none marked by the extension: the module marks one by the extension's own "preferred_quality" setting

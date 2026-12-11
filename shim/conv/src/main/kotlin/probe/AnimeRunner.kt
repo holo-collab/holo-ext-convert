@@ -45,7 +45,12 @@ object AnimeRunner {
 
     private fun esc(s: String?): String = s?.replace("\\", "\\\\")?.replace("\t", "\\t")?.replace("\n", "\\n") ?: ""
 
-    private fun animeWithUrl(url: String) = SAnime.create().apply { this.url = url; title = "" }
+    private fun animeWithUrl(url: String, title: String = "") = SAnime.create().apply { this.url = url; this.title = title }
+
+    private fun urlAndTitle(arg: String): Pair<String, String> {
+        val f = arg.split('\t', limit = 2)
+        return f[0] to f.getOrElse(1) { "" }
+    }
 
     // ---- filters (the same JSON as for manga)
     private fun filtersToJson(list: List<AnimeFilter<*>>): JsonArray = buildJsonArray { for (f in list) add(filterToJson(f)) }
@@ -245,8 +250,9 @@ object AnimeRunner {
                     if (cookies.isNotEmpty()) out.append("header\tCookie\t").append(esc(cookies.joinToString("; ") { "${it.name}=${it.value}" })).append('\n')
                 }
             }
-            "details" -> {
-                val a = runSync { source(parts[1]).getAnimeDetails(animeWithUrl(parts[2])) }
+            "details", "details2" -> {
+                val (u, t) = if (parts[0] == "details2") urlAndTitle(parts[2]) else parts[2] to ""
+                val a = runSync { source(parts[1]).getAnimeDetails(animeWithUrl(u, t)) }
                 // An extension may answer with only the fields it fills in (the app keeps the title it already has):
                 // reading a title it never set is "not there", not an error.
                 out.append("title\t").append(esc(try { a.title } catch (e: UninitializedPropertyAccessException) { "" })).append('\n')
@@ -257,8 +263,9 @@ object AnimeRunner {
                 out.append("thumbnail\t").append(esc(a.thumbnail_url)).append('\n')
                 out.append("description\t").append(esc(a.description)).append('\n')
             }
-            "episodes" -> {
-                var eps: List<SEpisode> = runSync { source(parts[1]).getEpisodeList(animeWithUrl(parts[2])) }
+            "episodes", "episodes2" -> {
+                val (u, t) = if (parts[0] == "episodes2") urlAndTitle(parts[2]) else parts[2] to ""
+                var eps: List<SEpisode> = runSync { source(parts[1]).getEpisodeList(animeWithUrl(u, t)) }
                 // newest first: by episode number when every episode has one, else the extension's own order
                 if (eps.isNotEmpty() && eps.all { it.episode_number >= 0f }) eps = eps.sortedByDescending { it.episode_number }
                 for (e in eps) out.append(esc(e.url)).append('\t').append(esc(e.name)).append('\t').append(e.episode_number).append('\t')

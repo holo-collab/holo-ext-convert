@@ -219,7 +219,12 @@ object Runner {
 
     private fun esc(s: String?): String = s?.replace("\\", "\\\\")?.replace("\t", "\\t")?.replace("\n", "\\n") ?: ""
 
-    private fun mangaWithUrl(url: String) = SManga.create().apply { this.url = url; title = "" }
+    private fun mangaWithUrl(url: String, title: String = "") = SManga.create().apply { this.url = url; this.title = title }
+
+    private fun urlAndTitle(arg: String): Pair<String, String> {
+        val f = arg.split('\t', limit = 2)
+        return f[0] to f.getOrElse(1) { "" }
+    }
 
     private fun isDefaultInterceptor(i: okhttp3.Interceptor): Boolean = when {
         i is eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor -> true
@@ -298,8 +303,9 @@ object Runner {
                     out.append("intercept\ttrue\n")
                 }
             }
-            "details" -> {
-                val upd = runSync { source(parts[1]).getMangaUpdate(mangaWithUrl(parts[2]), emptyList(), true, false) }
+            "details", "details2" -> {
+                val (u, t) = if (parts[0] == "details2") urlAndTitle(parts[2]) else parts[2] to ""
+                val upd = runSync { source(parts[1]).getMangaUpdate(mangaWithUrl(u, t), emptyList(), true, false) }
                 val m = upd.manga
                 out.append("title\t").append(esc(m.title)).append('\n')
                 out.append("author\t").append(esc(m.author)).append('\n')
@@ -309,8 +315,9 @@ object Runner {
                 out.append("thumbnail\t").append(esc(m.thumbnail_url)).append('\n')
                 out.append("description\t").append(esc(m.description)).append('\n')
             }
-            "chapters" -> {
-                val upd = runSync { source(parts[1]).getMangaUpdate(mangaWithUrl(parts[2]), emptyList(), false, true) }
+            "chapters", "chapters2" -> {
+                val (u, t) = if (parts[0] == "chapters2") urlAndTitle(parts[2]) else parts[2] to ""
+                val upd = runSync { source(parts[1]).getMangaUpdate(mangaWithUrl(u, t), emptyList(), false, true) }
                 for (c in upd.chapters) out.append(esc(c.url)).append('\t').append(esc(c.name)).append('\t').append(c.chapter_number).append('\t').append(c.date_upload).append('\t').append(esc(c.scanlator)).append('\n')
             }
             "pages" -> {

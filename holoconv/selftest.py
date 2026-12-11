@@ -310,9 +310,13 @@ def anime(S, log, wasm=None):
         want = ("title\tDetails of /a/1\nauthor\tAn Author\nartist\t\nstatus\t2\ngenre\tAction, Drama\nthumbnail\thttps://animetest.invalid/t.jpg\n"
                 "description\tLine one\\nLine two\\twith a tab and a back\\\\slash\n")
         ok("details", a == want and C.validate_details(a) == [], f"{a!r} {e}")
+        a, e = s.ask("details2 en /a/echo\tAristocrat S3")
+        ok("details2 forwards title", a is not None and a.startswith("title\tEcho: Aristocrat S3\n") and C.validate_details(a) == [], f"{a!r} {e}")
         a, e = s.ask("episodes en /a/1")
         want = ("/e/10\tEp 10: the title\t10.0\t0\t\n/e/3\tEp 3: the title\t3.0\t1700000000000\t\n/e/2\tEpisode 2\t2.0\t0\t\n/e/1\tEp 1: the title\t1.0\t0\tGroup\n")
         ok("episodes: newest first, five fields", a == want and C.validate_episodes(a) == [], f"{a!r} {e}")
+        a, e = s.ask("episodes2 en /a/echo\tAristocrat S3")
+        ok("episodes2 forwards title", a == "/e/1\tTitle: Aristocrat S3\t1.0\t0\t\n" and C.validate_episodes(a) == [], f"{a!r} {e}")
         a, e = s.ask("videos en /e/3")
         ok("videos shape", a is not None and C.validate_videos(a) == [], f"{C.validate_videos(a or '')} {e}")
         servers = json.loads(a) if a else []
