@@ -5,7 +5,7 @@ import android.view.ViewGroup;
 
 /** Minimal FrameLayout container stand-in. */
 public class FrameLayout extends ViewGroup {
-    public static class LayoutParams extends ViewGroup.LayoutParams {
+    public static class LayoutParams extends ViewGroup.MarginLayoutParams {
         public int gravity;
 
         public LayoutParams(int width, int height) { super(width, height); }

@@ -51,10 +51,6 @@ public class Patcher {
         r("java/lang/SecurityManager", "getSecurityContext", "()Ljava/lang/Object;", "getSecurityContext", "(Ljava/lang/SecurityManager;)Ljava/lang/Object;");
         r("java/lang/SecurityManager", "getClassContext", "()[Ljava/lang/Class;", "getClassContext", "(Ljava/lang/SecurityManager;)[Ljava/lang/Class;");
         r("java/security/AccessControlContext", "checkPermission", "(Ljava/security/Permission;)V", "accessCheck", "(Ljava/security/AccessControlContext;Ljava/security/Permission;)V");
-        r("java/util/UUID", "nameUUIDFromBytes", "([B)Ljava/util/UUID;", "nameUuidFromBytes", "([B)Ljava/util/UUID;");
-        r("java/util/UUID", "getMostSignificantBits", "()J", "uuidMostSigBits", "(Ljava/util/UUID;)J");
-        r("java/util/UUID", "getLeastSignificantBits", "()J", "uuidLeastSigBits", "(Ljava/util/UUID;)J");
-        r("java/util/UUID", "compareTo", "(Ljava/util/UUID;)I", "uuidCompareTo", "(Ljava/util/UUID;Ljava/util/UUID;)I");
         r("kotlinx/coroutines/Dispatchers", "getIO", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", "ioDispatcher", "()Lkotlinx/coroutines/CoroutineDispatcher;");
         r("java/lang/reflect/Method", "isDefault", "()Z", "methodIsDefault", "(Ljava/lang/reflect/Method;)Z");
@@ -92,6 +88,7 @@ public class Patcher {
         CLASS_MAP.put("java/util/regex/Pattern", "probe/holo/java/util/regex/Pattern");
         CLASS_MAP.put("java/util/regex/Matcher", "probe/holo/java/util/regex/Matcher");
         CLASS_MAP.put("java/util/regex/MatchResult", "probe/holo/java/util/regex/MatchResult");
+        CLASS_MAP.put("java/util/UUID", "probe/holo/java/util/UUID");
     }
 
     static int rewritten;

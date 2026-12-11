@@ -278,6 +278,28 @@ fun standInChecks(c: Checks) {
         expect("tdec", "2x2", "${decBmp.width}x${decBmp.height}")
         decBmp.recycle()
         dec.recycle()
+
+        val uCtor = java.util.UUID(0x0123456789abcdefL, -0x123456789abcdefL)
+        expect("uuidCtorMsb", "123456789abcdef", java.lang.Long.toHexString(uCtor.mostSignificantBits))
+        expect("uuidCtorLsb", "fedcba9876543211", java.lang.Long.toHexString(uCtor.leastSignificantBits))
+
+        val lp = android.widget.FrameLayout.LayoutParams(10, 20)
+        lp.setMarginEnd(8)
+        expect("marginEnd", "8", lp.marginEnd.toString())
+
+        val dm2 = android.util.DisplayMetrics()
+        expect("densityDpi", "160", dm2.densityDpi.toString())
+
+        val intent = android.content.Intent()
+            .setComponent(android.content.ComponentName("a", "b"))
+            .addFlags(1)
+            .putExtra("k", 42L)
+        expect("intentComp", "a/b", "${intent.component?.packageName}/${intent.component?.className}")
+
+        android.icu.text.RuleBasedCollator().apply {
+            setNumericCollation(true)
+            freeze()
+        }
     }
 }
 

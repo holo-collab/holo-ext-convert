@@ -14,6 +14,33 @@ public class ViewGroup extends View implements ViewParent {
         }
     }
 
+    public static class MarginLayoutParams extends LayoutParams {
+        public int leftMargin;
+        public int topMargin;
+        public int rightMargin;
+        public int bottomMargin;
+
+        public MarginLayoutParams(int width, int height) {
+            super(width, height);
+        }
+
+        public MarginLayoutParams(LayoutParams source) {
+            super(source == null ? 0 : source.width, source == null ? 0 : source.height);
+        }
+
+        public void setMargins(int left, int top, int right, int bottom) {
+            this.leftMargin = left;
+            this.topMargin = top;
+            this.rightMargin = right;
+            this.bottomMargin = bottom;
+        }
+
+        public void setMarginStart(int start) { this.leftMargin = start; }
+        public void setMarginEnd(int end) { this.rightMargin = end; }
+        public int getMarginStart() { return leftMargin; }
+        public int getMarginEnd() { return rightMargin; }
+    }
+
     public void addView(View child, LayoutParams params) {}
     public void removeView(View view) {}
 }

@@ -49,7 +49,7 @@ class Rewrite(unittest.TestCase):
             "kotlin.time.Duration.minus_LRDsOJo(1, 2); kotlin.time.Duration.plus_with_underscores(1, 2); kotlin.time.Duration.equals_impl0(1, 2); new kotlin.time.Duration.Companion().getZERO_UwyO8pc(); "
             "kotlinx.coroutines.DelayKt.delay_VtjQ1oo(1, null); kotlinx.coroutines.DelayKt.keep_it_here(1); kotlinx.coroutines.DelayKt.getASSERTIONS_ENABLED(); "
             "java.util.UUID.nameUUIDFromBytes(new byte[0]); "
-            "java.util.UUID u = java.util.UUID.randomUUID(); u.getMostSignificantBits(); u.getLeastSignificantBits(); u.compareTo(u); "
+            "java.util.UUID u = new java.util.UUID(1L, 2L); u.getMostSignificantBits(); u.getLeastSignificantBits(); u.compareTo(u); "
             "java.nio.charset.Charset.forName(\"GBK\"); "
             "ClassLoader.getSystemResources(\"x\"); "
             "new SecurityManager() { { getClassContext(); } }; "
@@ -78,10 +78,8 @@ class Rewrite(unittest.TestCase):
         self.assertIn("kotlinx/coroutines/DelayKt.\"delay-VtjQ1oo\"", p)  # kotlinx coroutines take Duration too
         self.assertIn("keep_it_here", p)
         self.assertIn("getASSERTIONS_ENABLED", p)                         # an all-capitals ending is not a Kotlin mangling
-        self.assertIn("probe/Compat.nameUuidFromBytes", p)                   # the UUID of a name goes to the stand-in
-        self.assertIn("probe/Compat.uuidMostSigBits", p)
-        self.assertIn("probe/Compat.uuidLeastSigBits", p)
-        self.assertIn("probe/Compat.uuidCompareTo", p)
+        self.assertIn("probe/holo/java/util/UUID.\"<init>\":(JJ)V", p)
+        self.assertIn("probe/holo/java/util/UUID.nameUUIDFromBytes", p)
         self.assertIn("probe/Compat.charsetForName", p)
         self.assertIn("probe/Compat.getSystemResources", p)
         self.assertIn("java/lang/Thread.\"<init>\":(Ljava/lang/Runnable;Ljava/lang/String;)V", p)   # a thread with a group and a stack size

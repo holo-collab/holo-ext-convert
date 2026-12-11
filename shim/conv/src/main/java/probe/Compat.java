@@ -163,57 +163,6 @@ public final class Compat {
     /** Method.isDefault: TeaVM's Method does not have it. Answers false (an ordinary method, not an interface default). */
     public static boolean methodIsDefault(java.lang.reflect.Method m) { return false; }
 
-    /** UUID.nameUUIDFromBytes: version 3, the MD5 of the name (TeaVM's UUID has no such method). */
-    public static java.util.UUID nameUuidFromBytes(byte[] name) {
-        byte[] d;
-        try {
-            d = java.security.MessageDigest.getInstance("MD5").digest(name);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-        d[6] = (byte) ((d[6] & 0x0f) | 0x30);
-        d[8] = (byte) ((d[8] & 0x3f) | 0x80);
-        StringBuilder h = new StringBuilder();
-        for (int i = 0; i < 16; i++) {
-            if (i == 4 || i == 6 || i == 8 || i == 10) h.append('-');
-            h.append("0123456789abcdef".charAt((d[i] >> 4) & 15)).append("0123456789abcdef".charAt(d[i] & 15));
-        }
-        return java.util.UUID.fromString(h.toString());
-    }
-
-    private static long parseHex64(String hex, int start) {
-        long hi = Long.parseLong(hex.substring(start, start + 8), 16);
-        long lo = Long.parseLong(hex.substring(start + 8, start + 16), 16);
-        return (hi << 32) | (lo & 0xffffffffL);
-    }
-
-    private static String uuidHex32(java.util.UUID u) {
-        String s = u.toString();
-        StringBuilder sb = new StringBuilder(32);
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c != '-') sb.append(c);
-        }
-        return sb.toString();
-    }
-
-    public static long uuidMostSigBits(java.util.UUID u) {
-        return parseHex64(uuidHex32(u), 0);
-    }
-
-    public static long uuidLeastSigBits(java.util.UUID u) {
-        return parseHex64(uuidHex32(u), 16);
-    }
-
-    public static int uuidCompareTo(java.util.UUID a, java.util.UUID b) {
-        long aHi = uuidMostSigBits(a);
-        long bHi = uuidMostSigBits(b);
-        if (aHi != bHi) return aHi < bHi ? -1 : 1;
-        long aLo = uuidLeastSigBits(a);
-        long bLo = uuidLeastSigBits(b);
-        return aLo == bLo ? 0 : (aLo < bLo ? -1 : 1);
-    }
-
     /** ConcurrentHashMap.newKeySet: a plain set (one thread). */
     public static java.util.HashSet<Object> newKeySet() { return new java.util.HashSet<>(); }
 
