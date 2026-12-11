@@ -244,7 +244,7 @@ def validate_pages(text):
 
 
 def validate_cover(text):
-    """`cover` / `image`: `url<TAB>address`, then `header<TAB>name<TAB>value` lines (the request the app should send)."""
+    """`cover` / `image`: `url<TAB>address`, then `header<TAB>name<TAB>value` (or `intercept<TAB>true`) lines."""
     lines = [l for l in text.split("\n") if l]
     if not lines:
         return ["empty answer"]
@@ -254,6 +254,8 @@ def validate_cover(text):
         p.append(f"first line is not url<TAB>http(s) address: {lines[0][:80]!r}")
     for i, l in enumerate(lines[1:], 2):
         f = l.split("\t")
+        if f == ["intercept", "true"]:
+            continue
         if len(f) != 3 or f[0] != "header" or not f[1]:
             p.append(f"line {i}: not header<TAB>name<TAB>value: {l[:60]!r}")
     return p
@@ -374,6 +376,16 @@ class Session:
         """Returns (answer text or None, error text or None). With the network on, one "network error" answer (the
         host's own connection failure, seen now and then on the first call of a process) is asked once more after 3 s;
         the retry is counted in self.retries."""
+        rec = self._send(cmd)
+        return rec.get("answer"), rec.get("error")
+
+    def ask_bytes(self, cmd):
+        """Like ask(), but decodes raw binary bytes from answer_hex when present."""
+        rec = self._send(cmd)
+        hx = rec.get("answer_hex")
+        return (bytes.fromhex(hx) if hx is not None else None), rec.get("error")
+
+    def _send(self, cmd):
         assert "\n" not in cmd
         for attempt in (0, 1):
             self.p.stdin.write(cmd + "\n")
@@ -385,7 +397,7 @@ class Session:
                 time.sleep(3)
                 continue
             break
-        return rec.get("answer"), rec.get("error")
+        return rec
 
     def close(self):
         try:

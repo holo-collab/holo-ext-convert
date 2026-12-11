@@ -201,9 +201,11 @@ class Anime(unittest.TestCase):
     def test_cover(self):
         good = "url\thttps://x.test/c.jpg\nheader\tReferer\thttps://x.test/\nheader\tUser-Agent\tUA\n"
         self.assertEqual(c.validate_cover(good), [])
+        self.assertEqual(c.validate_cover(good + "intercept\ttrue\n"), [])
         self.assertTrue(c.validate_cover(""))
         self.assertTrue(c.validate_cover("url\tftp://x\n"))
         self.assertTrue(c.validate_cover("url\thttps://x/\nheader\tReferer\n"))
+        self.assertTrue(c.validate_cover("url\thttps://x/\nintercept\tmaybe\n"))
         self.assertTrue(c.validate_cover("url\thttps://x/\nbogus\ta\tb\n"))
 
     def test_one_preferred(self):

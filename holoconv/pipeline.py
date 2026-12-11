@@ -17,6 +17,69 @@ RUNTIME = 4          # optional script evaluation through the app host
 BUILD = "exnref"     # exception encoding (the app's interpreter runs this one)
 
 
+def _uleb128(data, pos):
+    val = shift = 0
+    while pos < len(data):
+        b = data[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, pos
+        shift += 7
+    raise ValueError("truncated uleb128")
+
+
+def wasm_imports(data: bytes):
+    """Yields (module, name) pairs from a WebAssembly binary's import section (id 2)."""
+    if data[:8] != b"\x00asm\x01\x00\x00\x00":
+        return
+    pos = 8
+    while pos < len(data):
+        sec_id = data[pos]
+        pos += 1
+        sec_len, pos = _uleb128(data, pos)
+        sec_end = pos + sec_len
+        if sec_id == 2:
+            count, p = _uleb128(data, pos)
+            for _ in range(count):
+                mlen, p = _uleb128(data, p)
+                mod = data[p:p + mlen].decode("utf-8", "replace")
+                p += mlen
+                nlen, p = _uleb128(data, p)
+                name = data[p:p + nlen].decode("utf-8", "replace")
+                p += nlen
+                kind = data[p]
+                p += 1
+                if kind == 0:
+                    _, p = _uleb128(data, p)
+                elif kind == 1:
+                    p += 1
+                    has_max = data[p]
+                    p += 1
+                    _, p = _uleb128(data, p)
+                    if has_max:
+                        _, p = _uleb128(data, p)
+                elif kind == 2:
+                    has_max = data[p]
+                    p += 1
+                    _, p = _uleb128(data, p)
+                    if has_max:
+                        _, p = _uleb128(data, p)
+                elif kind == 3:
+                    p += 2
+                elif kind == 4:
+                    p += 1
+                    _, p = _uleb128(data, p)
+                yield mod, name
+            return
+        pos = sec_end
+
+
+def runtime_for_wasm(data: bytes) -> int:
+    """Marks modules importing host image buffers (`holo.img`) as runtime 5; leaves others at 4."""
+    return 5 if any(m == "holo" and n == "img" for m, n in wasm_imports(data)) else RUNTIME
+
+
 @functools.lru_cache(maxsize=None)
 def converter_id():
     """Identifies what decides the module's content: the stand-ins and glue (shim/) and the rewriter (tools/).
@@ -147,7 +210,7 @@ def convert_ext(S, ext: Ext, out_repo: Path, keep_build=False):
         rec["entry"] = {
             "name": ext.name, "pkg": ext.pkg, "version": ext.version, "code": ext.code, "lang": ext.lang,
             "nsfw": ext.nsfw, "module": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
-            "icon": ext.icon, "runtime": RUNTIME, "build": BUILD, "sources": srcs,
+            "icon": ext.icon, "runtime": runtime_for_wasm(data), "build": BUILD, "sources": srcs,
         }
         if REPOS[ext.repo].kind == "anime":
             rec["entry"]["kind"] = "anime"

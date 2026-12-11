@@ -15,6 +15,9 @@ final class HostNative {
     @Import(name = "holo_js_eval") @Include(value = "holo_host.h", isSystem = false)
     static native int jsEval(Address req, int len);
 
+    @Import(name = "holo_img") @Include(value = "holo_host.h", isSystem = false)
+    static native int img(Address req, int len);
+
     /** Copies the last result produced by the host (response, pref value, command) into dst. */
     @Import(name = "holo_take") @Include(value = "holo_host.h", isSystem = false)
     static native void take(Address dst, int len);

@@ -44,5 +44,33 @@ class DexToJarAssetsTest(unittest.TestCase):
                 self.assertEqual(zj.read("assets/i18n/messages_en.properties"), b"hello=world\n")
 
 
+def _encode_wasm_imports(pairs):
+    def uleb(n):
+        out = bytearray()
+        while True:
+            b = n & 0x7F
+            n >>= 7
+            if n:
+                out.append(b | 0x80)
+            else:
+                out.append(b)
+                return bytes(out)
+
+    sec = bytearray(uleb(len(pairs)))
+    for mod, name in pairs:
+        mb, nb = mod.encode(), name.encode()
+        sec += uleb(len(mb)) + mb + uleb(len(nb)) + nb + b"\x00\x00"
+    return b"\x00asm\x01\x00\x00\x00" + b"\x02" + uleb(len(sec)) + bytes(sec)
+
+
+class WasmRuntimeDetectionTest(unittest.TestCase):
+    def test_runtime_is_5_only_when_holo_img_is_imported(self):
+        from holoconv import pipeline
+        plain = _encode_wasm_imports([("holo", "http"), ("holo", "take")])
+        with_img = _encode_wasm_imports([("holo", "http"), ("holo", "img"), ("holo", "take")])
+        self.assertEqual(pipeline.runtime_for_wasm(plain), 4)
+        self.assertEqual(pipeline.runtime_for_wasm(with_img), 5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -221,6 +221,10 @@ def contract(S, wasm):
         a, e = s.ask('setsetting en data_saver\t"notabool"')
         ok("setsetting wrong value type answers an error", a is None and e, f"{a!r}")
         ok("settings stay valid after changes", C.validate_settings(s.ask("settings en")[0] or "") == [])
+        a, e = s.ask("image en 0\t\thttps://selftest.invalid/scrambled.png")
+        ok("image reports interceptor flag", a is not None and C.validate_cover(a) == [] and "intercept\ttrue" in a.splitlines(), f"{a!r} {e}")
+        b, eb = s.ask_bytes("image_bytes en 0\t\thttps://selftest.invalid/scrambled.png")
+        ok("image_bytes runs interceptor and returns valid PNG bytes", b is not None and b.startswith(b"\x89PNG\r\n\x1a\n") and len(b) > 20, f"{len(b) if b is not None else None} {eb}")
     finally:
         s.close()
     # a fresh instance sees the saved values only through the module's stored preferences, so a new instance starts at the defaults

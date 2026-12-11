@@ -5,12 +5,37 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.ResponseBody.Companion.toResponseBody
+
 /** A fake extension: its "popular" answer lists the checks. See holoconv/selftest.py. */
 class SelfTestSource : HttpSource(), eu.kanade.tachiyomi.source.ConfigurableSource {
     override val name = "selftest"
     override val lang = "en"
     override val id = 1L
     override val baseUrl = "https://selftest.invalid"
+
+    override val client: okhttp3.OkHttpClient = okhttp3.OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val req = chain.request()
+            if (req.url.toString() == "https://selftest.invalid/scrambled.png") {
+                val b = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+                b.eraseColor(-0x10000)
+                val out = java.io.ByteArrayOutputStream()
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                b.recycle()
+                okhttp3.Response.Builder()
+                    .request(req)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(out.toByteArray().toResponseBody("image/png".toMediaTypeOrNull()))
+                    .build()
+            } else {
+                chain.proceed(req)
+            }
+        }
+        .build()
 
     // The app's loader wants every host import the module could use to be present; a test module that never
     // touches the network would otherwise have none of them (found by this test).

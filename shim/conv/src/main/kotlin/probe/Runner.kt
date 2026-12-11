@@ -221,6 +221,35 @@ object Runner {
 
     private fun mangaWithUrl(url: String) = SManga.create().apply { this.url = url; title = "" }
 
+    private fun isDefaultInterceptor(i: okhttp3.Interceptor): Boolean = when {
+        i is eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor -> true
+        i is eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor -> true
+        i is eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor -> true
+        else -> {
+            val n = i::class.java.name
+            n.endsWith("RateLimitInterceptor") || n.endsWith(".BrotliInterceptor")
+        }
+    }
+
+    private fun hasCustomInterceptors(src: eu.kanade.tachiyomi.source.online.HttpSource): Boolean =
+        src.client.interceptors().any { !isDefaultInterceptor(it) } ||
+            src.client.networkInterceptors().any { !isDefaultInterceptor(it) }
+
+    fun runBytes(cmd: String): ByteArray {
+        val parts = cmd.split(' ', limit = 3)
+        if (parts[0] != "image_bytes") error("unknown binary command: ${parts[0]}")
+        val src = source(parts[1]) as? eu.kanade.tachiyomi.source.online.HttpSource ?: error("not a web source")
+        val f = parts[2].split('\t')
+        val req = src.holoImageRequest(eu.kanade.tachiyomi.source.model.Page(f[0].toInt(), f.getOrElse(1) { "" }, f.getOrElse(2) { "" }))
+        val resp = src.client.newCall(req).execute()
+        try {
+            if (!resp.isSuccessful) throw java.io.IOException("HTTP error ${resp.code}")
+            return resp.body.bytes()
+        } finally {
+            resp.close()
+        }
+    }
+
     fun run(cmd: String): String {
         val parts = cmd.split(' ', limit = 3)
         val out = StringBuilder()
@@ -264,6 +293,9 @@ object Runner {
                 if (req.header("Cookie") == null) {
                     val cookies = src.client.cookieJar().loadForRequest(req.url)
                     if (cookies.isNotEmpty()) out.append("header\tCookie\t").append(esc(cookies.joinToString("; ") { "${it.name}=${it.value}" })).append('\n')
+                }
+                if (parts[0] == "image" && hasCustomInterceptors(src)) {
+                    out.append("intercept\ttrue\n")
                 }
             }
             "details" -> {

@@ -207,8 +207,15 @@ fn main() {
                 continue;
             }
             let t = Instant::now();
-            let r = inst.ask(&c, Duration::from_secs(60));
-            let rec = json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok(), "error": r.err()});
+            let rec = if c.starts_with("image_bytes ") {
+                let r = inst.ask_bytes(&c, Duration::from_secs(60));
+                let hex = r.as_ref().ok().map(|b| b.iter().map(|x| format!("{x:02x}")).collect::<String>());
+                let byte_len = r.as_ref().ok().map(|b| b.len());
+                json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer_hex": hex, "byte_len": byte_len, "error": r.err()})
+            } else {
+                let r = inst.ask(&c, Duration::from_secs(60));
+                json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok(), "error": r.err()})
+            };
             println!("{rec}");
             let _ = std::io::stdout().flush();
         }
@@ -218,8 +225,15 @@ fn main() {
     let mut extra = Vec::new();
     for c in cmds {
         let t = Instant::now();
-        let r = inst.ask(&c, Duration::from_secs(60));
-        extra.push(json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok().map(|s| s.chars().take(400000).collect::<String>()), "error": r.err()}));
+        if c.starts_with("image_bytes ") {
+            let r = inst.ask_bytes(&c, Duration::from_secs(60));
+            let hex = r.as_ref().ok().map(|b| b.iter().map(|x| format!("{x:02x}")).collect::<String>());
+            let byte_len = r.as_ref().ok().map(|b| b.len());
+            extra.push(json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer_hex": hex, "byte_len": byte_len, "error": r.err()}));
+        } else {
+            let r = inst.ask(&c, Duration::from_secs(60));
+            extra.push(json!({"cmd": c, "ms": t.elapsed().as_millis() as u64, "answer": r.as_ref().ok().map(|s| s.chars().take(400000).collect::<String>()), "error": r.err()}));
+        }
     }
     if !extra.is_empty() {
         out["commands"] = json!(extra);

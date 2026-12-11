@@ -96,14 +96,67 @@ fun standInChecks(c: Checks) {
         val one = IntArray(1)
         copied.getPixels(one, 0, 1, 0, 0, 1, 1)
         expect("copy", "55667788", Integer.toHexString(one[0]))
-        try {
-            src.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, java.io.ByteArrayOutputStream())
-            throw AssertionError("compress should fail")
-        } catch (_: UnsupportedOperationException) {}
-        try {
-            android.graphics.BitmapFactory.decodeStream(java.io.ByteArrayInputStream(byteArrayOf(1, 2)))
-            throw AssertionError("decodeStream should fail")
-        } catch (_: UnsupportedOperationException) {}
+        val bad = android.graphics.BitmapFactory.decodeStream(java.io.ByteArrayInputStream(byteArrayOf(1, 2)))
+        if (bad != null) throw AssertionError("bad decodeStream should be null")
+
+        val tileSrc = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until 4) for (x in 0 until 4) {
+            tileSrc.setPixels(intArrayOf(if (x < 2) -0x10000 else -0xffff01), 0, 1, x, y, 1, 1)
+        }
+        val unscrambled = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        val uCanvas = android.graphics.Canvas(unscrambled)
+        uCanvas.drawBitmap(tileSrc, android.graphics.Rect(0, 0, 2, 4), android.graphics.Rect(2, 0, 4, 4), null)
+        uCanvas.drawBitmap(tileSrc, android.graphics.Rect(2, 0, 4, 4), android.graphics.Rect(0, 0, 2, 4), null)
+
+        val pngOut = java.io.ByteArrayOutputStream()
+        if (!unscrambled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, pngOut)) throw AssertionError("png compress")
+        val pngBytes = pngOut.toByteArray()
+        if (pngBytes.size < 8 || (pngBytes[0].toInt() and 0xff) != 0x89 || pngBytes[1] != 'P'.code.toByte()) {
+            throw AssertionError("not png magic")
+        }
+        val decArr = android.graphics.BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
+            ?: throw AssertionError("decodeByteArray png")
+        expect("decArrSize", "4x4", "${decArr.width}x${decArr.height}")
+        val decStream = android.graphics.BitmapFactory.decodeStream(java.io.ByteArrayInputStream(pngBytes))
+            ?: throw AssertionError("decodeStream png")
+        val pxLeft = IntArray(1)
+        val pxRight = IntArray(1)
+        decStream.getPixels(pxLeft, 0, 1, 0, 0, 1, 1)
+        decStream.getPixels(pxRight, 0, 1, 2, 0, 1, 1)
+        expect("swapLeft", Integer.toHexString(-0xffff01), Integer.toHexString(pxLeft[0]))
+        expect("swapRight", Integer.toHexString(-0x10000), Integer.toHexString(pxRight[0]))
+
+        val jpgOut = java.io.ByteArrayOutputStream()
+        if (!unscrambled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, jpgOut)) throw AssertionError("jpeg compress")
+        val jpgBytes = jpgOut.toByteArray()
+        if (jpgBytes.size < 2 || (jpgBytes[0].toInt() and 0xff) != 0xff || (jpgBytes[1].toInt() and 0xff) != 0xd8) {
+            throw AssertionError("not jpeg magic")
+        }
+        val decJpg = android.graphics.BitmapFactory.decodeByteArray(jpgBytes, 0, jpgBytes.size)
+            ?: throw AssertionError("decodeByteArray jpg")
+        expect("decJpgSize", "4x4", "${decJpg.width}x${decJpg.height}")
+        tileSrc.recycle()
+        unscrambled.recycle()
+        decArr.recycle()
+        decStream.recycle()
+        decJpg.recycle()
+
+        // Many unscrambling interceptors recycle the source tile sheet before compressing the output canvas.
+        val s2 = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        s2.eraseColor(-0xff0100)
+        val d2 = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(d2).drawBitmap(s2, 0f, 0f, null)
+        s2.recycle()
+        val earlyOut = java.io.ByteArrayOutputStream()
+        if (!d2.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, earlyOut)) throw AssertionError("early recycle compress")
+        val earlyDec = android.graphics.BitmapFactory.decodeByteArray(earlyOut.toByteArray(), 0, earlyOut.size())
+            ?: throw AssertionError("early recycle decode")
+        val earlyPx = IntArray(1)
+        earlyDec.getPixels(earlyPx, 0, 1, 0, 0, 1, 1)
+        expect("earlyRecycle", Integer.toHexString(-0xff0100), Integer.toHexString(earlyPx[0]))
+        d2.recycle()
+        earlyDec.recycle()
+
         src.recycle()
         dst.recycle()
 

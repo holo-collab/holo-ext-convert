@@ -8,6 +8,7 @@ object Host {
      *  TeaVM never compiles it into the module. */
     interface Impl {
         fun http(req: ByteArray): ByteArray?
+        fun img(req: ByteArray): ByteArray?
         fun nowMillis(): Long
         fun sleep(ms: Long)
     }
@@ -120,8 +121,28 @@ object Host {
     }
 
     @JvmStatic
+    fun img(req: ByteArray): ByteArray {
+        val resp = if (jvm != null) {
+            jvm.img(req) ?: throw IllegalStateException("image host call failed")
+        } else {
+            val len = HostNative.img(Address.ofData(req), req.size)
+            if (len <= 0) throw IllegalStateException("image host call failed")
+            take(len)
+        }
+        if (resp[0] != 1.toByte()) {
+            throw IllegalStateException(String(resp, 1, resp.size - 1, Charsets.UTF_8))
+        }
+        return resp.copyOfRange(1, resp.size)
+    }
+
+    @JvmStatic
     fun result(text: String) {
         val b = bytes(text)
         HostNative.result(Address.ofData(b), b.size)
+    }
+
+    @JvmStatic
+    fun resultBytes(data: ByteArray) {
+        HostNative.result(Address.ofData(data), data.size)
     }
 }

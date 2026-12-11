@@ -13,8 +13,14 @@ public final class Main {
             Host.setHttpCalls(0);
             WebViewHost.challengeUrl = null;
             String out;
+            byte[] binary = null;
             try {
-                out = "OK\n" + (EntryClass.ANIME ? AnimeRunner.INSTANCE.run(cmd) : Runner.INSTANCE.run(cmd));
+                if (!EntryClass.ANIME && cmd.startsWith("image_bytes ")) {
+                    binary = Runner.INSTANCE.runBytes(cmd);
+                    out = "OK\n";
+                } else {
+                    out = "OK\n" + (EntryClass.ANIME ? AnimeRunner.INSTANCE.run(cmd) : Runner.INSTANCE.run(cmd));
+                }
             } catch (Throwable t) {
                 if (WebViewHost.challengeUrl != null) t = WebViewHost.tagged(WebViewHost.challengeUrl);
                 StringBuilder sb = new StringBuilder("ERROR ").append(t).append('\n');
@@ -28,8 +34,17 @@ public final class Main {
                 out = sb.toString();
             }
             long total = Host.nowMillis() - t0;
-            Host.result("time_total_ms\t" + total + "\ntime_http_ms\t" + Host.getHttpMillis()
-                    + "\nhttp_calls\t" + Host.getHttpCalls() + "\n" + out);
+            String timings = "time_total_ms\t" + total + "\ntime_http_ms\t" + Host.getHttpMillis()
+                    + "\nhttp_calls\t" + Host.getHttpCalls() + "\n";
+            if (binary != null) {
+                byte[] prefix = (timings + out).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                byte[] full = new byte[prefix.length + binary.length];
+                System.arraycopy(prefix, 0, full, 0, prefix.length);
+                System.arraycopy(binary, 0, full, prefix.length, binary.length);
+                Host.resultBytes(full);
+            } else {
+                Host.result(timings + out);
+            }
         }
     }
 }
