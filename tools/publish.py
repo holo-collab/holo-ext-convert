@@ -16,7 +16,11 @@ from datetime import date
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_ASSETS = 900          # a release holds at most 1000 files
-UPSTREAM = {"keiyoushi": "keiyoushi/extensions-source", "yuzono": "yuzono/anime-extensions"}
+UPSTREAM = {
+    "keiyoushi": "keiyoushi/extensions-source",
+    "yuzono": "yuzono/anime-extensions",
+    "cursed": "yuzono/cursed-manga-extensions",
+}
 
 
 def sha256(path):
@@ -122,7 +126,7 @@ def main():
     ap.add_argument("--really", action="store_true", help="run the upload commands (otherwise they are only printed)")
     a = ap.parse_args()
 
-    folders = a.src or [os.path.join(ROOT, "out", "keiyoushi"), os.path.join(ROOT, "out", "yuzono")]
+    folders = a.src or [d for d in (os.path.join(ROOT, "out", "keiyoushi"), os.path.join(ROOT, "out", "yuzono"), os.path.join(ROOT, "out", "cursed")) if os.path.isfile(os.path.join(d, "index.json"))]
     excluded = set()
     if os.path.isfile(a.exclude_file):
         excluded = {l.split("#")[0].strip() for l in open(a.exclude_file) if l.split("#")[0].strip()}

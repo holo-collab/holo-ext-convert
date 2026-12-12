@@ -20,6 +20,9 @@ REPOS = {
     # Yuzono (anime). Only .apk files; their address is inside the index entries.
     "yuzono": Repo("yuzono", "anime",
                    "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.json", False),
+    # Yuzono Cursed Manga (redirects to mojuru/cursed-manga-repo; E-Hentai, Hitomi, NHentai, etc.).
+    "cursed": Repo("cursed", "manga",
+                   "https://raw.githubusercontent.com/mojuru/cursed-manga-repo/repo/index.json", True),
 }
 
 
