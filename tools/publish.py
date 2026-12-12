@@ -183,10 +183,22 @@ def main():
         with open(os.path.join(repo_dir, fn), "w") as f:
             json.dump(listing(address, adult), f, indent=1, ensure_ascii=False)
     template = open(os.path.join(ROOT, "RELEASE-NOTES.template.md")).read()
+    max_notes = 120_000  # GitHub release body limit is 125,000 characters.
     for ci, ch in enumerate(chunks):
-        rows = "\n".join(f"| {e['module']} | {e['name']} | {e['pkg']} | {e['upstream_version']} | {e.get('kind') or 'manga'} | {'yes' if e.get('nsfw') else 'no'} |" for e in ch)
-        notes = template.replace("{{DATE}}", date.today().isoformat()).replace("{{ROWS}}", rows).replace(
-            "{{INDEX_ADDRESS}}", f"https://raw.githubusercontent.com/{a.owner}/{a.repo_name}/repo/index.json")
+        row_lines = [f"| {e['module']} | {e['name']} | {e['pkg']} | {e['upstream_version']} | {e.get('kind') or 'manga'} | {'yes' if e.get('nsfw') else 'no'} |" for e in ch]
+        def render(lines):
+            return template.replace("{{DATE}}", date.today().isoformat()).replace("{{ROWS}}", "\n".join(lines)).replace(
+                "{{INDEX_ADDRESS}}", f"https://raw.githubusercontent.com/{a.owner}/{a.repo_name}/repo/index.json")
+        notes = render(row_lines)
+        if len(notes) > max_notes:
+            kept = list(row_lines)
+            while kept:
+                omitted = len(row_lines) - len(kept)
+                tail = f"| ... | ({omitted} more modules; see index.json and index-adult.json) | | | | |"
+                notes = render(kept + [tail])
+                if len(notes) <= max_notes:
+                    break
+                kept.pop()
         open(os.path.join(stage, f"release-notes-{tags[ci]}.md"), "w").write(notes)
 
     # checks on what was written: every listed file exists with the listed size and checksum
