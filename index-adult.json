@@ -17329,6 +17329,456 @@
    "encoding": "gzip",
    "unpacked_sha256": "aab91a1e32bdb4a1c49187227c3cfef96500d7b3671e7f8273aae9904670823f",
    "unpacked_size": 8686276
+  },
+  {
+   "name": "E-Hentai",
+   "pkg": "eu.kanade.tachiyomi.extension.all.ehentai",
+   "version": "1.6.2",
+   "code": 106002,
+   "lang": "all",
+   "nsfw": 1,
+   "module": "https://github.com/holo-collab/holo-ext-convert/releases/download/modules-20261212-cursed/eu.kanade.tachiyomi.extension.all.ehentai-1.6.2.wasm.gz",
+   "sha256": "08ad01c6987c0e8ec0d7ed9bb0f219b277bb59634a00e064b5cc971314d5a94d",
+   "size": 2101067,
+   "icon": "https://cdn.jsdelivr.net/gh/yuzono/cursed-manga-extensions@main/src/all/ehentai/res/mipmap-xhdpi/ic_launcher.png",
+   "runtime": 4,
+   "build": "exnref",
+   "sources": [
+    {
+     "id": "8100626124886895451",
+     "name": "E-Hentai",
+     "lang": "ja"
+    },
+    {
+     "id": "57122881048805941",
+     "name": "E-Hentai",
+     "lang": "en"
+    },
+    {
+     "id": "4678440076103929247",
+     "name": "E-Hentai",
+     "lang": "zh"
+    },
+    {
+     "id": "1876021963378735852",
+     "name": "E-Hentai",
+     "lang": "nl"
+    },
+    {
+     "id": "3955189842350477641",
+     "name": "E-Hentai",
+     "lang": "fr"
+    },
+    {
+     "id": "4348288691341764259",
+     "name": "E-Hentai",
+     "lang": "de"
+    },
+    {
+     "id": "773611868725221145",
+     "name": "E-Hentai",
+     "lang": "hu"
+    },
+    {
+     "id": "5759417018342755550",
+     "name": "E-Hentai",
+     "lang": "it"
+    },
+    {
+     "id": "825187715438990384",
+     "name": "E-Hentai",
+     "lang": "ko"
+    },
+    {
+     "id": "6116711405602166104",
+     "name": "E-Hentai",
+     "lang": "pl"
+    },
+    {
+     "id": "7151438547982231541",
+     "name": "E-Hentai",
+     "lang": "pt-BR"
+    },
+    {
+     "id": "2171445159732592630",
+     "name": "E-Hentai",
+     "lang": "ru"
+    },
+    {
+     "id": "3032959619549451093",
+     "name": "E-Hentai",
+     "lang": "es"
+    },
+    {
+     "id": "5980349886941016589",
+     "name": "E-Hentai",
+     "lang": "th"
+    },
+    {
+     "id": "6073266008352078708",
+     "name": "E-Hentai",
+     "lang": "vi"
+    },
+    {
+     "id": "5499077866612745456",
+     "name": "E-Hentai",
+     "lang": "none"
+    },
+    {
+     "id": "6140480779421365791",
+     "name": "E-Hentai",
+     "lang": "other"
+    }
+   ],
+   "languages": [
+    "de",
+    "en",
+    "es",
+    "fr",
+    "hu",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "none",
+    "other",
+    "pl",
+    "pt-BR",
+    "ru",
+    "th",
+    "vi",
+    "zh"
+   ],
+   "upstream": "yuzono/cursed-manga-extensions",
+   "upstream_version": "1.6.2",
+   "encoding": "gzip",
+   "unpacked_sha256": "46a41ecb916611bf7cfbc605a1ba678cfd8a8071f7f79b78272cdd5a7265e031",
+   "unpacked_size": 10385599
+  },
+  {
+   "name": "Hitomi",
+   "pkg": "eu.kanade.tachiyomi.extension.all.hitomi",
+   "version": "1.6.44",
+   "code": 106044,
+   "lang": "all",
+   "nsfw": 1,
+   "module": "https://github.com/holo-collab/holo-ext-convert/releases/download/modules-20261212-cursed/eu.kanade.tachiyomi.extension.all.hitomi-1.6.44.wasm.gz",
+   "sha256": "1a3fa145e53d95664be3b31280a8a2fee0ca90636da0efbdf1df4c70ea75dff4",
+   "size": 1925262,
+   "icon": "https://cdn.jsdelivr.net/gh/yuzono/cursed-manga-extensions@main/src/all/hitomi/res/mipmap-xhdpi/ic_launcher.png",
+   "runtime": 4,
+   "build": "exnref",
+   "sources": [
+    {
+     "id": "690123758188633713",
+     "name": "Hitomi",
+     "lang": "all"
+    },
+    {
+     "id": "8758194323514078879",
+     "name": "Hitomi",
+     "lang": "en"
+    },
+    {
+     "id": "1151065481637272954",
+     "name": "Hitomi",
+     "lang": "id"
+    },
+    {
+     "id": "6508906416202704914",
+     "name": "Hitomi",
+     "lang": "jv"
+    },
+    {
+     "id": "6511868096744396893",
+     "name": "Hitomi",
+     "lang": "ca"
+    },
+    {
+     "id": "4174246577531268343",
+     "name": "Hitomi",
+     "lang": "ceb"
+    },
+    {
+     "id": "6252839110189358321",
+     "name": "Hitomi",
+     "lang": "cs"
+    },
+    {
+     "id": "846229581721942637",
+     "name": "Hitomi",
+     "lang": "da"
+    },
+    {
+     "id": "3527959698638681794",
+     "name": "Hitomi",
+     "lang": "de"
+    },
+    {
+     "id": "3137387913459348191",
+     "name": "Hitomi",
+     "lang": "et"
+    },
+    {
+     "id": "4675241818028365305",
+     "name": "Hitomi",
+     "lang": "es"
+    },
+    {
+     "id": "2806629479137588090",
+     "name": "Hitomi",
+     "lang": "eo"
+    },
+    {
+     "id": "2485667029890093714",
+     "name": "Hitomi",
+     "lang": "fr"
+    },
+    {
+     "id": "6889006204051558344",
+     "name": "Hitomi",
+     "lang": "it"
+    },
+    {
+     "id": "1934919967422980093",
+     "name": "Hitomi",
+     "lang": "hi"
+    },
+    {
+     "id": "5925216506653833737",
+     "name": "Hitomi",
+     "lang": "hu"
+    },
+    {
+     "id": "721961972020678864",
+     "name": "Hitomi",
+     "lang": "pl"
+    },
+    {
+     "id": "5342308195627947507",
+     "name": "Hitomi",
+     "lang": "pt"
+    },
+    {
+     "id": "3818599797217502124",
+     "name": "Hitomi",
+     "lang": "vi"
+    },
+    {
+     "id": "5379755699214980223",
+     "name": "Hitomi",
+     "lang": "tr"
+    },
+    {
+     "id": "3909280091773603050",
+     "name": "Hitomi",
+     "lang": "ru"
+    },
+    {
+     "id": "4074034220834832549",
+     "name": "Hitomi",
+     "lang": "uk"
+    },
+    {
+     "id": "6776904750010591906",
+     "name": "Hitomi",
+     "lang": "ar"
+    },
+    {
+     "id": "9053782715781498920",
+     "name": "Hitomi",
+     "lang": "ko"
+    },
+    {
+     "id": "1859528116737393976",
+     "name": "Hitomi",
+     "lang": "zh"
+    },
+    {
+     "id": "7152495211541141858",
+     "name": "Hitomi",
+     "lang": "ja"
+    }
+   ],
+   "languages": [
+    "all",
+    "ar",
+    "ca",
+    "ceb",
+    "cs",
+    "da",
+    "de",
+    "en",
+    "eo",
+    "es",
+    "et",
+    "fr",
+    "hi",
+    "hu",
+    "id",
+    "it",
+    "ja",
+    "jv",
+    "ko",
+    "pl",
+    "pt",
+    "ru",
+    "tr",
+    "uk",
+    "vi",
+    "zh"
+   ],
+   "upstream": "yuzono/cursed-manga-extensions",
+   "upstream_version": "1.6.44",
+   "encoding": "gzip",
+   "unpacked_sha256": "45123d640630978e35bc03bc64c74b86121d7fc21dc9b7200a06793509c7d165",
+   "unpacked_size": 9664064
+  },
+  {
+   "name": "NHentai",
+   "pkg": "eu.kanade.tachiyomi.extension.all.nhentai",
+   "version": "1.6.2",
+   "code": 106002,
+   "lang": "all",
+   "nsfw": 1,
+   "module": "https://github.com/holo-collab/holo-ext-convert/releases/download/modules-20261212-cursed/eu.kanade.tachiyomi.extension.all.nhentai-1.6.2.wasm.gz",
+   "sha256": "28252b36479d3565b950bf2d844d25b43411e4c46b54fed77823f4d2f9bc7151",
+   "size": 1557588,
+   "icon": "https://cdn.jsdelivr.net/gh/yuzono/cursed-manga-extensions@main/src/all/nhentai/res/mipmap-xhdpi/ic_launcher.png",
+   "runtime": 4,
+   "build": "exnref",
+   "sources": [
+    {
+     "id": "7309872737163460316",
+     "name": "NHentai",
+     "lang": "all"
+    },
+    {
+     "id": "3122156392225024195",
+     "name": "NHentai",
+     "lang": "en"
+    },
+    {
+     "id": "4726175775739752699",
+     "name": "NHentai",
+     "lang": "ja"
+    },
+    {
+     "id": "2203215402871965477",
+     "name": "NHentai",
+     "lang": "zh"
+    }
+   ],
+   "languages": [
+    "all",
+    "en",
+    "ja",
+    "zh"
+   ],
+   "upstream": "yuzono/cursed-manga-extensions",
+   "upstream_version": "1.6.2",
+   "encoding": "gzip",
+   "unpacked_sha256": "ccb1238c93b1f19ea559530cf12932adb8f20b8cbc9fb01ee8cc854966a2d094",
+   "unpacked_size": 7887337
+  },
+  {
+   "name": "Pururin",
+   "pkg": "eu.kanade.tachiyomi.extension.all.pururin",
+   "version": "1.6.3",
+   "code": 106003,
+   "lang": "all",
+   "nsfw": 1,
+   "module": "https://github.com/holo-collab/holo-ext-convert/releases/download/modules-20261212-cursed/eu.kanade.tachiyomi.extension.all.pururin-1.6.3.wasm.gz",
+   "sha256": "097f4da50e34c283fc373ae0677fb025b5ac9bd8f6f77db875f0a7809aa1988a",
+   "size": 1882543,
+   "icon": "https://cdn.jsdelivr.net/gh/yuzono/cursed-manga-extensions@main/src/all/pururin/res/mipmap-xhdpi/ic_launcher.png",
+   "runtime": 4,
+   "build": "exnref",
+   "sources": [
+    {
+     "id": "4326152278746463981",
+     "name": "Pururin",
+     "lang": "all"
+    },
+    {
+     "id": "2221515250486218861",
+     "name": "Pururin",
+     "lang": "en"
+    },
+    {
+     "id": "995946880114959182",
+     "name": "Pururin",
+     "lang": "ja"
+    }
+   ],
+   "languages": [
+    "all",
+    "en",
+    "ja"
+   ],
+   "upstream": "yuzono/cursed-manga-extensions",
+   "upstream_version": "1.6.3",
+   "encoding": "gzip",
+   "unpacked_sha256": "ba11e493e1492adb213f78a99bd6e433bfaaf7618a8a8c15fc5c5f4d3b54c5fb",
+   "unpacked_size": 9346513
+  },
+  {
+   "name": "Hentai20",
+   "pkg": "eu.kanade.tachiyomi.extension.en.hentai20",
+   "version": "1.6.12",
+   "code": 106012,
+   "lang": "en",
+   "nsfw": 1,
+   "module": "https://github.com/holo-collab/holo-ext-convert/releases/download/modules-20261212-cursed/eu.kanade.tachiyomi.extension.en.hentai20-1.6.12.wasm.gz",
+   "sha256": "edb9d4e2f5b18eadb0258c37e36f7c9430790c1543a4f508d8873a392422c5d6",
+   "size": 2156750,
+   "icon": "https://cdn.jsdelivr.net/gh/yuzono/cursed-manga-extensions@main/src/en/hentai20/res/mipmap-xhdpi/ic_launcher.png",
+   "runtime": 4,
+   "build": "exnref",
+   "sources": [
+    {
+     "id": "7114409483685920616",
+     "name": "Hentai20",
+     "lang": "en"
+    }
+   ],
+   "languages": [
+    "en"
+   ],
+   "upstream": "yuzono/cursed-manga-extensions",
+   "upstream_version": "1.6.12",
+   "encoding": "gzip",
+   "unpacked_sha256": "23299f19db255e0a851d4527291a203e65c4f85f60212ab330d94223c8f05725",
+   "unpacked_size": 10789611
+  },
+  {
+   "name": "Hentai2Read",
+   "pkg": "eu.kanade.tachiyomi.extension.en.hentai2read",
+   "version": "1.6.23",
+   "code": 106023,
+   "lang": "en",
+   "nsfw": 1,
+   "module": "https://github.com/holo-collab/holo-ext-convert/releases/download/modules-20261212-cursed/eu.kanade.tachiyomi.extension.en.hentai2read-1.6.23.wasm.gz",
+   "sha256": "bad03b81dc996cd79ac00a7e564d9fe77fb700885f680fb24595e31c2e1ecf5d",
+   "size": 2177631,
+   "icon": "https://cdn.jsdelivr.net/gh/yuzono/cursed-manga-extensions@main/src/en/hentai2read/res/mipmap-xhdpi/ic_launcher.png",
+   "runtime": 4,
+   "build": "exnref",
+   "sources": [
+    {
+     "id": "8314925449740051373",
+     "name": "Hentai2Read",
+     "lang": "en"
+    }
+   ],
+   "languages": [
+    "en"
+   ],
+   "upstream": "yuzono/cursed-manga-extensions",
+   "upstream_version": "1.6.23",
+   "encoding": "gzip",
+   "unpacked_sha256": "e7cf151340cf424295525e4fdedbb307c5ffec22cc6a3a2dea159ed777e5a91c",
+   "unpacked_size": 10846365
   }
  ]
 }
