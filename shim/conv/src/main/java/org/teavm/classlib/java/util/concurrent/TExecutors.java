@@ -20,4 +20,20 @@ public final class TExecutors {
     public static ExecutorService newWorkStealingPool() { return pool(); }
     public static ExecutorService newWorkStealingPool(int n) { return pool(); }
     public static ExecutorService newVirtualThreadPerTaskExecutor() { return pool(); }
+
+    public static java.util.concurrent.ScheduledExecutorService newSingleThreadScheduledExecutor() {
+        return new java.util.concurrent.ScheduledThreadPoolExecutor(1);
+    }
+
+    public static java.util.concurrent.ScheduledExecutorService newSingleThreadScheduledExecutor(java.util.concurrent.ThreadFactory f) {
+        return new java.util.concurrent.ScheduledThreadPoolExecutor(1, f);
+    }
+
+    public static java.util.concurrent.ScheduledExecutorService newScheduledThreadPool(int corePoolSize) {
+        return new java.util.concurrent.ScheduledThreadPoolExecutor(corePoolSize);
+    }
+
+    public static java.util.concurrent.ScheduledExecutorService newScheduledThreadPool(int corePoolSize, java.util.concurrent.ThreadFactory f) {
+        return new java.util.concurrent.ScheduledThreadPoolExecutor(corePoolSize, f);
+    }
 }

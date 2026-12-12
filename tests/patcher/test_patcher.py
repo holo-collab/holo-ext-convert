@@ -57,6 +57,7 @@ class Rewrite(unittest.TestCase):
             "java.security.AccessController.getContext().checkPermission(null); "
             "Thread th = new Thread(new ThreadGroup(\"A\"), () -> {}, \"t\", 8388608L); th.start(); try { th.join(); } catch (Exception e) {} th.interrupt(); "
             "java.util.regex.Pattern p = java.util.regex.Pattern.compile(\"a\"); java.util.regex.Matcher m = p.matcher(\"a\"); java.util.regex.MatchResult mr = m; m.find(); mr.groupCount(); "
+            "java.lang.invoke.VarHandle.fullFence(); java.lang.invoke.VarHandle.acquireFence(); "
             "return b.maxAge_LRDsOJo(5).keepMe_other(1); } }")
         (base / "classes").mkdir()
         subprocess.run(["javac", "-d", str(base / "classes")] + [str(p) for p in (base / "src").rglob("*.java")], check=True)
@@ -93,6 +94,7 @@ class Rewrite(unittest.TestCase):
         self.assertIn("probe/holo/java/util/regex/Pattern", p)
         self.assertIn("probe/holo/java/util/regex/Matcher", p)
         self.assertIn("probe/holo/java/util/regex/MatchResult", p)
+        self.assertIn("probe/Compat.varHandleFence", p)
         p1 = subprocess.run(["javap", "-c", "-p", "-cp", str(out / "t.jar"), "x.Caller$1"], capture_output=True, text=True, check=True).stdout
         self.assertIn("probe/Compat.getClassContext", p1)
         shutil.rmtree(base, ignore_errors=True)

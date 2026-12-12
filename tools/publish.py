@@ -3,6 +3,7 @@
 app reads, release notes, and the commands that would upload them. It only prints the commands unless --really is
 given. Nothing in here is run by the converter itself."""
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import gzip
 import hashlib
 import json
@@ -75,6 +76,33 @@ def origin_has_branch(branch, query_remote=False):
     return False
 
 
+def _stage_one(task):
+    e, assets, ext, compress = task
+    src = os.path.join(e["_dir"], e["module"])
+    if not os.path.isfile(src):
+        return None, f"{e['pkg']}: module file missing: {src}"
+    if sha256(src) != e["sha256"] or os.path.getsize(src) != e["size"]:
+        return None, f"{e['pkg']}: the module does not match the list it came from"
+    name = os.path.basename(e["module"])[: -len(".wasm")] + ext
+    dst = os.path.join(assets, name)
+    if compress == "gzip":
+        squeeze(src, dst)
+        if unsqueeze_sha(dst) != e["sha256"]:
+            return None, f"{e['pkg']}: unpacking the compressed file does not give the module back"
+    else:
+        shutil.copyfile(src, dst)
+    o = {k: v for k, v in e.items() if not k.startswith("_")}
+    o.update({
+        "languages": sorted({s.get("lang", "") for s in e.get("sources", [])} - {""}) or [e.get("lang", "")],
+        "module": name, "sha256": sha256(dst), "size": os.path.getsize(dst),
+        "upstream": UPSTREAM.get(e["_repo"], e["_repo"]), "upstream_version": e["version"],
+    })
+    if compress == "gzip":
+        o["encoding"] = "gzip"
+        o["unpacked_sha256"], o["unpacked_size"] = e["sha256"], e["size"]
+    return o, None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--src", action="append", help="a converted folder with index.json (default: out/keiyoushi and out/yuzono)")
@@ -121,33 +149,19 @@ def main():
             f.write("# Left out: sources that did not answer\n\nNot published in the lists. One pass is a hint, not proof.\n\n")
             f.write("\n".join(f"- {k}: {v}" for k, v in sorted(dead.items())) + "\n")
     out_entries, errors = [], []
-    for n, e in enumerate(sorted(entries, key=lambda x: (x["_repo"], x["pkg"]))):
-        src = os.path.join(e["_dir"], e["module"])
-        if not os.path.isfile(src):
-            errors.append(f"{e['pkg']}: module file missing: {src}")
-            continue
-        if sha256(src) != e["sha256"] or os.path.getsize(src) != e["size"]:
-            errors.append(f"{e['pkg']}: the module does not match the list it came from")
-            continue
-        name = os.path.basename(e["module"])[: -len(".wasm")] + ext
-        dst = os.path.join(assets, name)
-        if a.compress == "gzip":
-            squeeze(src, dst)
-            if unsqueeze_sha(dst) != e["sha256"]:
-                errors.append(f"{e['pkg']}: unpacking the compressed file does not give the module back")
-                continue
+    sorted_entries = sorted(entries, key=lambda x: (x["_repo"], x["pkg"]))
+    tasks = [(e, assets, ext, a.compress) for e in sorted_entries]
+    workers = min(os.cpu_count() or 4, 12)
+    if len(tasks) > 1 and workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_stage_one, tasks))
+    else:
+        results = [_stage_one(t) for t in tasks]
+    for o, err in results:
+        if err:
+            errors.append(err)
         else:
-            shutil.copyfile(src, dst)
-        o = {k: v for k, v in e.items() if not k.startswith("_")}
-        o.update({
-            "languages": sorted({s.get("lang", "") for s in e.get("sources", [])} - {""}) or [e.get("lang", "")],
-            "module": name, "sha256": sha256(dst), "size": os.path.getsize(dst),
-            "upstream": UPSTREAM.get(e["_repo"], e["_repo"]), "upstream_version": e["version"],
-        })
-        if a.compress == "gzip":
-            o["encoding"] = "gzip"
-            o["unpacked_sha256"], o["unpacked_size"] = e["sha256"], e["size"]
-        out_entries.append(o)
+            out_entries.append(o)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 3

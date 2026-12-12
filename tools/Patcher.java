@@ -62,6 +62,12 @@ public class Patcher {
         r("java/lang/String", "split", "(Ljava/lang/String;)[Ljava/lang/String;", "regexSplit", "(Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;");
         r("java/lang/String", "split", "(Ljava/lang/String;I)[Ljava/lang/String;", "regexSplit", "(Ljava/lang/String;Ljava/lang/String;I)[Ljava/lang/String;");
         r("java/lang/Class", "getGenericSuperclass", "()Ljava/lang/reflect/Type;", "getGenericSuperclass", "(Ljava/lang/Class;)Ljava/lang/reflect/Type;");
+        // VarHandle memory fences: one thread only, so memory fences are no-ops.
+        r("java/lang/invoke/VarHandle", "fullFence", "()V", "varHandleFence", "()V");
+        r("java/lang/invoke/VarHandle", "acquireFence", "()V", "varHandleFence", "()V");
+        r("java/lang/invoke/VarHandle", "releaseFence", "()V", "varHandleFence", "()V");
+        r("java/lang/invoke/VarHandle", "loadLoadFence", "()V", "varHandleFence", "()V");
+        r("java/lang/invoke/VarHandle", "storeStoreFence", "()V", "varHandleFence", "()V");
     }
 
     /**

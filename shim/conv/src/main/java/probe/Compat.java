@@ -182,4 +182,5 @@ public final class Compat {
     public static Object getSecurityContext(SecurityManager m) { return null; }
     public static Class<?>[] getClassContext(SecurityManager m) { return new Class<?>[0]; }
     public static void accessCheck(java.security.AccessControlContext c, java.security.Permission p) {}
+    public static void varHandleFence() {}
 }

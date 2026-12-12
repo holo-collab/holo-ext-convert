@@ -300,6 +300,29 @@ fun standInChecks(c: Checks) {
             setNumericCollation(true)
             freeze()
         }
+
+        if (android.provider.Settings.Global.getString(android.content.ContentResolver(), "device_name") != null) {
+            throw AssertionError("Settings.Global.getString")
+        }
+        val codecs = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+        expect("codecsLen", "0", codecs.codecInfos.size.toString())
+
+        val sched = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        var ranNow = 0
+        val nowF = sched.schedule({ ranNow += 1 }, 0L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        nowF.get()
+        expect("schedNow", "1", ranNow.toString())
+        val perF = sched.scheduleWithFixedDelay({ ranNow += 10 }, 1000L, 1000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (perF.isDone || !perF.cancel(false) || !perF.isCancelled) throw AssertionError("scheduled periodic handle")
+        sched.shutdown()
+
+        val dis = java.security.DigestInputStream(
+            java.io.ByteArrayInputStream(byteArrayOf(1, 2, 3)),
+            java.security.MessageDigest.getInstance("SHA-256"),
+        )
+        val buf = ByteArray(3)
+        expect("disRead", "3", dis.read(buf).toString())
+        expect("disDigestLen", "32", dis.messageDigest.digest().size.toString())
     }
 }
 
